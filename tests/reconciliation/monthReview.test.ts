@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate, IsoMonth, IsoWeek } from "../../src/date-time/IsoWeek";
 import {
@@ -94,8 +95,10 @@ const outOfSync = (date: string) => {
 	const report = DayReport.empty(d(date));
 	report.comparisons.set(code, {
 		timecodeId: code,
-		bekkHours: 1,
-		matchedWorklogs: [{ issueId: issue, date: d(date), hoursWorked: 2 }],
+		bekkHours: Hours.of(1),
+		matchedWorklogs: [
+			{ issueId: issue, date: d(date), hoursWorked: Hours.of(2) },
+		],
 	});
 	return report;
 };

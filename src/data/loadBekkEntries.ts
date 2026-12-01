@@ -1,4 +1,5 @@
 import { isValid, parseISO } from "date-fns";
+import { Hours } from "../date-time/Hours";
 import { IsoDate } from "../date-time/IsoWeek";
 import { components } from "../generated/bekk-timekeeper";
 import { getEmployeeId } from "../login/bekk/bekkLogin";
@@ -58,7 +59,7 @@ function mapEntry(
 		throw new Error("Bekk timesheet entry outside requested range");
 	if (entry.timecodeId != null && entry.timecodeId !== timecodeId)
 		throw new Error("Bekk timecode ID mismatch");
-	return { date, timecodeId, hoursWorked: entry.hours };
+	return { date, timecodeId, hoursWorked: Hours.of(entry.hours) };
 }
 
 function toWorkDate(value: string): IsoDate {

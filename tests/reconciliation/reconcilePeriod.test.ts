@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test, vi } from "vitest";
 import { IsoDate } from "../../src/date-time/IsoWeek";
 import { Policy } from "../../src/reconciliation/contracts";
@@ -14,9 +15,9 @@ const issue = 101 as JiraIssueId;
 const otherIssue = 102 as JiraIssueId;
 const timecode = 201 as BekkTimecodeId;
 const worklogs: JiraWorklog[] = [
-	{ issueId: issue, date, hoursWorked: 1 },
-	{ issueId: issue, date, hoursWorked: 2 },
-	{ issueId: otherIssue, date, hoursWorked: 2 },
+	{ issueId: issue, date, hoursWorked: Hours.of(1) },
+	{ issueId: issue, date, hoursWorked: Hours.of(2) },
+	{ issueId: otherIssue, date, hoursWorked: Hours.of(2) },
 ];
 
 const selectOnly =
@@ -39,7 +40,9 @@ describe("reconcilePeriod", () => {
 		const loadJiraWorklogs = vi.fn().mockResolvedValue(worklogs);
 		const loadBekkEntries = vi
 			.fn()
-			.mockResolvedValue([{ timecodeId: timecode, date, hoursWorked: 5 }]);
+			.mockResolvedValue([
+				{ timecodeId: timecode, date, hoursWorked: Hours.of(5) },
+			]);
 
 		const [report] = await reconcilePeriod(
 			date,
@@ -76,8 +79,8 @@ describe("reconcilePeriod", () => {
 			async () => worklogs,
 			async () => policy,
 			async () => [
-				{ timecodeId: workedTimecode, date, hoursWorked: 1 },
-				{ timecodeId: workedTimecode, date, hoursWorked: 2 },
+				{ timecodeId: workedTimecode, date, hoursWorked: Hours.of(1) },
+				{ timecodeId: workedTimecode, date, hoursWorked: Hours.of(2) },
 			],
 		);
 

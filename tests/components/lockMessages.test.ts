@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate, IsoMonth, IsoWeek } from "../../src/date-time/IsoWeek";
 import {
@@ -13,11 +14,11 @@ describe("lock messages", () => {
 				month: IsoMonth.parse("2026-11"),
 				fromWeek: 44,
 				toWeek: 48,
-				overtimeHours: 9.5,
-				flexBalanceHours: -0.5,
-				mandatoryFlex: 0.5,
-				mandatoryPayout: 1.5,
-				allocatable: 7.5,
+				overtimeHours: Hours.of(9.5),
+				flexBalanceHours: Hours.of(-0.5),
+				mandatoryFlex: Hours.of(0.5),
+				mandatoryPayout: Hours.of(1.5),
+				allocatable: Hours.of(7.5),
 			}),
 		).toBe("Overtid for november (uke 44–48)");
 	});

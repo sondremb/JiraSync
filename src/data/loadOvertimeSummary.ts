@@ -1,5 +1,6 @@
 import type { components } from "../generated/bekk-timekeeper";
 import { getEmployeeId } from "../login/bekk/bekkLogin";
+import { Hours } from "../date-time/Hours";
 import { IsoMonth } from "../date-time/IsoWeek";
 import type { OvertimeSummary } from "../overtime/overtime";
 import { bekkClient } from "./bekkclient";
@@ -16,17 +17,17 @@ export const overtimeSummaryFromBekk = (
 ): OvertimeSummary => {
 	const { hoursForSigning } = summary;
 	const clearing = hoursForSigning.halfYearFlexClearing;
-	const payoutHours = clearing?.flexBalanceForPayout ?? 0;
-	const deletedHours = clearing?.flexBalanceForDeletion ?? 0;
+	const payoutHours = Hours.of(clearing?.flexBalanceForPayout ?? 0);
+	const deletedHours = Hours.of(clearing?.flexBalanceForDeletion ?? 0);
 	return {
 		month: IsoMonth.fromParts(summary),
 		fromWeek: summary.fromWeek,
 		toWeek: summary.toWeek,
-		overtimeHours: summary.overtimeHours,
-		flexBalanceHours: summary.flexBalanceHours,
-		mandatoryFlex: hoursForSigning.mandatoryFlex,
-		mandatoryPayout: hoursForSigning.mandatoryPayout,
-		allocatable: hoursForSigning.allocatable,
+		overtimeHours: Hours.of(summary.overtimeHours),
+		flexBalanceHours: Hours.of(summary.flexBalanceHours),
+		mandatoryFlex: Hours.of(hoursForSigning.mandatoryFlex),
+		mandatoryPayout: Hours.of(hoursForSigning.mandatoryPayout),
+		allocatable: Hours.of(hoursForSigning.allocatable),
 		...(payoutHours !== 0 || deletedHours !== 0
 			? { halfYearClearing: { payoutHours, deletedHours } }
 			: {}),

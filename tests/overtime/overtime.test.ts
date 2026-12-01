@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate, IsoMonth } from "../../src/date-time/IsoWeek";
 import { LockDate } from "../../src/reconciliation/entities";
@@ -80,41 +81,54 @@ describe("overtimeOutcome", () => {
 		month: m("2026-11"),
 		fromWeek: 44,
 		toWeek: 48,
-		overtimeHours: 9.5,
-		flexBalanceHours: -0.5,
-		mandatoryFlex: 0.5,
-		mandatoryPayout: 1.5,
-		allocatable: 7.5,
+		overtimeHours: Hours.of(9.5),
+		flexBalanceHours: Hours.of(-0.5),
+		mandatoryFlex: Hours.of(0.5),
+		mandatoryPayout: Hours.of(1.5),
+		allocatable: Hours.of(7.5),
 	};
 
 	test("a split signs totals, mandatory hours included, like Timekeeper", () => {
-		expect(overtimeOutcome(november, { kind: "split", flexHours: 3 })).toEqual({
-			signed: { year: 2026, month: 11, payoutHours: 6, flexHours: 3.5 },
-			payoutHours: 6,
-			flexBalanceHours: 3,
+		expect(
+			overtimeOutcome(november, { kind: "split", flexHours: Hours.of(3) }),
+		).toEqual({
+			signed: {
+				year: 2026,
+				month: 11,
+				payoutHours: Hours.of(6),
+				flexHours: Hours.of(3.5),
+			},
+			payoutHours: Hours.of(6),
+			flexBalanceHours: Hours.of(3),
 		});
 	});
 
 	test("payout pays out all allocatable hours", () => {
 		const outcome = overtimeOutcome(november, { kind: "payout" });
-		expect(outcome.signed).toMatchObject({ payoutHours: 9, flexHours: 0.5 });
+		expect(outcome.signed).toMatchObject({
+			payoutHours: Hours.of(9),
+			flexHours: Hours.of(0.5),
+		});
 		expect(outcome.flexBalanceHours).toBe(0);
 	});
 
 	test("flex puts all allocatable hours in the flex balance", () => {
 		const outcome = overtimeOutcome(november, { kind: "flex" });
-		expect(outcome.signed).toMatchObject({ payoutHours: 1.5, flexHours: 8 });
+		expect(outcome.signed).toMatchObject({
+			payoutHours: Hours.of(1.5),
+			flexHours: Hours.of(8),
+		});
 		expect(outcome.flexBalanceHours).toBe(7.5);
 	});
 
 	test("a split is kept within the allocatable hours", () => {
 		expect(
-			overtimeOutcome(november, { kind: "split", flexHours: 10 }).signed
-				.flexHours,
+			overtimeOutcome(november, { kind: "split", flexHours: Hours.of(10) })
+				.signed.flexHours,
 		).toBe(8);
 		expect(
-			overtimeOutcome(november, { kind: "split", flexHours: -1 }).signed
-				.flexHours,
+			overtimeOutcome(november, { kind: "split", flexHours: Hours.of(-1) })
+				.signed.flexHours,
 		).toBe(0.5);
 	});
 
@@ -122,32 +136,32 @@ describe("overtimeOutcome", () => {
 		const october: OvertimeSummary = {
 			...november,
 			month: m("2026-10"),
-			overtimeHours: 0,
-			flexBalanceHours: 5,
-			mandatoryFlex: 0,
-			mandatoryPayout: 0,
-			allocatable: 0,
+			overtimeHours: Hours.of(0),
+			flexBalanceHours: Hours.of(5),
+			mandatoryFlex: Hours.of(0),
+			mandatoryPayout: Hours.of(0),
+			allocatable: Hours.of(0),
 		};
 		expect(overtimeOutcome(october, { kind: "payout" }).signed).toEqual({
 			year: 2026,
 			month: 10,
-			payoutHours: 0,
-			flexHours: 0,
+			payoutHours: Hours.of(0),
+			flexHours: Hours.of(0),
 		});
 	});
 });
 
 describe("splitStep", () => {
 	test("steps in half hours when they reach every split", () => {
-		expect(splitStep(7.5)).toBe(0.5);
-		expect(splitStep(0)).toBe(0.5);
+		expect(splitStep(Hours.of(7.5))).toBe(0.5);
+		expect(splitStep(Hours.of(0))).toBe(0.5);
 	});
 
 	test("steps in quarter hours when half hours can't reach the max", () => {
-		expect(splitStep(7.75)).toBe(0.25);
+		expect(splitStep(Hours.of(7.75))).toBe(0.25);
 	});
 
 	test("steps freely when no step reaches the max", () => {
-		expect(splitStep(7.6)).toBe("any");
+		expect(splitStep(Hours.of(7.6))).toBe("any");
 	});
 });

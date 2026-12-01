@@ -2,6 +2,7 @@ import React from "react";
 import type { LockDate } from "../../reconciliation/entities";
 import { Heading, Paragraph, Skeleton } from "@digdir/designsystemet-react";
 import { nb } from "date-fns/locale/nb";
+import { Hours } from "../../date-time/Hours";
 import { formatHours, IsoDate } from "../../date-time/IsoWeek";
 import type { DayReport } from "../../reconciliation/entities";
 import {
@@ -154,7 +155,7 @@ const Line: React.FC<{ line: DayListLine }> = ({ line }) => (
 		<HoursCell
 			state={line.state}
 			bekkHours={line.bekkHours}
-			jiraHours={line.jiraHours ?? 0}
+			jiraHours={line.jiraHours ?? Hours.zero}
 		/>
 	</li>
 );
@@ -165,7 +166,11 @@ const UnmatchedLine: React.FC<{ work: DayListUnmatched }> = ({ work }) => (
 			<JiraIssueName id={work.issueId} />
 			<span className={styles.dayList__unmatchedLabel}>Ingen regel</span>
 		</span>
-		<HoursCell state="unmatched" bekkHours={0} jiraHours={work.jiraHours} />
+		<HoursCell
+			state="unmatched"
+			bekkHours={Hours.zero}
+			jiraHours={work.jiraHours}
+		/>
 	</li>
 );
 

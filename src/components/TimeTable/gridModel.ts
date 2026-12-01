@@ -1,3 +1,4 @@
+import { Hours } from "../../date-time/Hours";
 import type { IsoDate } from "../../date-time/IsoWeek";
 import {
 	ManagedTimecodeDayComparison,
@@ -7,8 +8,8 @@ import {
 } from "../../reconciliation/entities";
 
 export interface GridDay {
-	bekkHours: number;
-	totalJiraHours: number;
+	bekkHours: Hours;
+	totalJiraHours: Hours;
 }
 
 export interface GridEntry {
@@ -36,20 +37,22 @@ export function toGridEntries(reports: readonly DayReport[]): GridEntry[] {
 		for (const comparison of report.comparisons.values()) {
 			const entry = getEntry(comparison.timecodeId, true);
 			const day = (entry.days[report.date] ??= {
-				bekkHours: 0,
-				totalJiraHours: 0,
+				bekkHours: Hours.zero,
+				totalJiraHours: Hours.zero,
 			});
-			day.bekkHours += comparison.bekkHours;
-			day.totalJiraHours +=
-				ManagedTimecodeDayComparison.jiraHoursWorked(comparison);
+			day.bekkHours = Hours.add(day.bekkHours, comparison.bekkHours);
+			day.totalJiraHours = Hours.add(
+				day.totalJiraHours,
+				ManagedTimecodeDayComparison.jiraHoursWorked(comparison),
+			);
 		}
 		for (const work of report.unmanagedEntries) {
 			const entry = getEntry(work.timecodeId, false);
 			const day = (entry.days[report.date] ??= {
-				bekkHours: 0,
-				totalJiraHours: 0,
+				bekkHours: Hours.zero,
+				totalJiraHours: Hours.zero,
 			});
-			day.bekkHours += work.hoursWorked;
+			day.bekkHours = Hours.add(day.bekkHours, work.hoursWorked);
 		}
 	}
 	return [...entries.values()];
@@ -58,7 +61,7 @@ export function toGridEntries(reports: readonly DayReport[]): GridEntry[] {
 /** Jira hours per day on one issue that no rule matches. */
 export interface UnmatchedGridRow {
 	issueId: JiraIssueId;
-	days: Partial<Record<IsoDate, number>>;
+	days: Partial<Record<IsoDate, Hours>>;
 }
 
 /** One row per issue with unmatched Jira worklogs, ordered by issue ID. */
@@ -73,7 +76,10 @@ export function toUnmatchedRows(
 				row = { issueId: work.issueId, days: {} };
 				rows.set(work.issueId, row);
 			}
-			row.days[report.date] = (row.days[report.date] ?? 0) + work.hoursWorked;
+			row.days[report.date] = Hours.add(
+				row.days[report.date] ?? Hours.zero,
+				work.hoursWorked,
+			);
 		}
 	}
 	return [...rows.values()].sort((a, b) => a.issueId - b.issueId);
@@ -101,8 +107,8 @@ export function cellState(
 	managed: boolean,
 	locked: boolean,
 ): CellState {
-	const bekkHours = day?.bekkHours ?? 0;
-	const jiraHours = day?.totalJiraHours ?? 0;
+	const bekkHours = day?.bekkHours ?? Hours.zero;
+	const jiraHours = day?.totalJiraHours ?? Hours.zero;
 	if (bekkHours === 0 && jiraHours === 0) return "empty";
 	if (!managed) return "unmanaged";
 	if (bekkHours === jiraHours) return "inSync";
@@ -110,6 +116,6 @@ export function cellState(
 }
 
 /** An unmatched issue's cell: its Jira hours that day, or nothing. */
-export function unmatchedCellState(hours: number | undefined): CellState {
+export function unmatchedCellState(hours: Hours | undefined): CellState {
 	return hours ? "unmatched" : "empty";
 }

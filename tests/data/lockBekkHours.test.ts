@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { IsoDate } from "../../src/date-time/IsoWeek";
 import { bekkClient } from "../../src/data/bekkclient";
@@ -28,7 +29,12 @@ describe("lockBekkHours", () => {
 
 	test("sends the signed overtime as the body", async () => {
 		put.mockResolvedValue(locked);
-		const signed = { year: 2026, month: 11, payoutHours: 6, flexHours: 3.5 };
+		const signed = {
+			year: 2026,
+			month: 11,
+			payoutHours: Hours.of(6),
+			flexHours: Hours.of(3.5),
+		};
 		await lockBekkHours(lockDate, signed);
 		expect(put).toHaveBeenCalledExactlyOnceWith("/timesheets/lockhours", {
 			params: { query: { employeeId: 42, lockDate } },
