@@ -1,3 +1,4 @@
+import type { Hours } from "../date-time/Hours";
 import { IsoDate } from "../date-time/IsoWeek";
 import {
 	type DayReport,
@@ -9,8 +10,8 @@ import {
 export interface ProposedChange {
 	date: IsoDate;
 	timecodeId: BekkTimecodeId;
-	currentHours: number;
-	targetHours: number;
+	currentHours: Hours;
+	targetHours: Hours;
 }
 
 const managedMismatches = (report: DayReport): ProposedChange[] =>

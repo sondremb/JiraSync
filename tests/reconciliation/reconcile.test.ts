@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate } from "../../src/date-time/IsoWeek";
 import {
@@ -29,7 +30,7 @@ function jira(
 	date: IsoDate,
 	hoursWorked: number,
 ): JiraWorklog {
-	return { issueId, date, hoursWorked };
+	return { issueId, date, hoursWorked: Hours.of(hoursWorked) };
 }
 
 describe("reconcileDays", () => {
@@ -63,7 +64,7 @@ describe("reconcileDays", () => {
 		const [report] = reconcileDays(
 			monday,
 			monday,
-			[{ timecodeId: timecode, date: monday, hoursWorked: 5 }],
+			[{ timecodeId: timecode, date: monday, hoursWorked: Hours.of(5) }],
 			worklogs,
 			mapped(issue, otherIssue),
 			new Set([timecode]),
@@ -83,8 +84,8 @@ describe("reconcileDays", () => {
 			monday,
 			monday,
 			[
-				{ timecodeId: timecode, date: monday, hoursWorked: 2 },
-				{ timecodeId: timecode, date: monday, hoursWorked: 3 },
+				{ timecodeId: timecode, date: monday, hoursWorked: Hours.of(2) },
+				{ timecodeId: timecode, date: monday, hoursWorked: Hours.of(3) },
 			],
 			[jira(issue, monday, 5)],
 			mapped(issue),
@@ -99,7 +100,7 @@ describe("reconcileDays", () => {
 		const [report] = reconcileDays(
 			monday,
 			monday,
-			[{ timecodeId: otherTimecode, date: monday, hoursWorked: 3 }],
+			[{ timecodeId: otherTimecode, date: monday, hoursWorked: Hours.of(3) }],
 			[jira(issue, monday, 2)],
 			mapped(issue),
 			new Set([timecode, otherTimecode]),
@@ -117,7 +118,7 @@ describe("reconcileDays", () => {
 		const [report] = reconcileDays(
 			monday,
 			monday,
-			[{ timecodeId: timecode, date: monday, hoursWorked: 2 }],
+			[{ timecodeId: timecode, date: monday, hoursWorked: Hours.of(2) }],
 			[jira(issue, monday, 2), unmatched],
 			matches,
 			new Set([timecode]),
@@ -134,12 +135,15 @@ describe("reconcileDays", () => {
 		const unmanaged = {
 			timecodeId: otherTimecode,
 			date: monday,
-			hoursWorked: 4,
+			hoursWorked: Hours.of(4),
 		};
 		const [report] = reconcileDays(
 			monday,
 			monday,
-			[{ timecodeId: timecode, date: monday, hoursWorked: 2 }, unmanaged],
+			[
+				{ timecodeId: timecode, date: monday, hoursWorked: Hours.of(2) },
+				unmanaged,
+			],
 			[jira(issue, monday, 2)],
 			mapped(issue),
 			new Set([timecode]),
@@ -155,8 +159,8 @@ describe("reconcileDays", () => {
 			monday,
 			wednesday,
 			[
-				{ timecodeId: timecode, date: monday, hoursWorked: 2 },
-				{ timecodeId: timecode, date: wednesday, hoursWorked: 1 },
+				{ timecodeId: timecode, date: monday, hoursWorked: Hours.of(2) },
+				{ timecodeId: timecode, date: wednesday, hoursWorked: Hours.of(1) },
 			],
 			[jira(issue, monday, 2), jira(issue, wednesday, 3)],
 			mapped(issue),

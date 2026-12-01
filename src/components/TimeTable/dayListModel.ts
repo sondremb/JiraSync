@@ -1,3 +1,4 @@
+import { Hours } from "../../date-time/Hours";
 import { IsoDate } from "../../date-time/IsoWeek";
 import { LockDate } from "../../reconciliation/entities";
 import type {
@@ -18,23 +19,23 @@ import {
 export interface DayListLine {
 	id: BekkTimecodeId;
 	managed: boolean;
-	bekkHours: number;
+	bekkHours: Hours;
 	/** Omitted for unmanaged timecodes, as on desktop. */
-	jiraHours?: number;
+	jiraHours?: Hours;
 	state: CellState;
 }
 
 /** Jira hours on one issue no rule matches, on one day. */
 export interface DayListUnmatched {
 	issueId: JiraIssueId;
-	jiraHours: number;
+	jiraHours: Hours;
 }
 
 export interface DayListDay {
 	kind: "day";
 	date: IsoDate;
 	/** Bekk hours on all timecodes that day. */
-	bekkHours: number;
+	bekkHours: Hours;
 	/** Locked days get a muted date, as on desktop. */
 	locked: boolean;
 	/** Whether the day can be a lock date, so it gets a lock button. */
@@ -61,13 +62,11 @@ export type DayListItem = DayListDay | DayListWeekend;
 export interface DayList {
 	items: DayListItem[];
 	/** Bekk hours on all timecodes that week. */
-	weekBekkHours: number;
+	weekBekkHours: Hours;
 }
 
 const SATURDAY = 6;
 const SUNDAY = 7;
-
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 
 const toLine = (
 	entry: GridEntry,
@@ -99,7 +98,7 @@ const toDay = (
 	return {
 		kind: "day",
 		date: report.date,
-		bekkHours: sum(lines.map((line) => line.bekkHours)),
+		bekkHours: Hours.sum(lines.map((line) => line.bekkHours)),
 		locked,
 		lockable: LockDate.canLockThrough(report.date),
 		lines,
@@ -151,6 +150,6 @@ export function toDayList(
 
 	return {
 		items,
-		weekBekkHours: sum(days.map((day) => day.bekkHours)),
+		weekBekkHours: Hours.sum(days.map((day) => day.bekkHours)),
 	};
 }

@@ -1,3 +1,4 @@
+import type { Hours } from "./Hours";
 import {
 	addDays,
 	eachDayOfInterval,
@@ -265,5 +266,5 @@ export const IsoMonth = {
 };
 
 /** Hours in Norwegian, with a decimal comma: "7,5". */
-export const formatHours = (hours: number): string =>
+export const formatHours = (hours: Hours): string =>
 	new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 2 }).format(hours);

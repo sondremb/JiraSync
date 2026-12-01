@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import policiesJson from "../../src/policies/policies.json";
 import { loadPolicies } from "../../src/policies/schema";
@@ -42,7 +43,7 @@ function reconcile(store: FakeStore, week: IsoWeek) {
 				.map((log) => ({
 					issueId: log.issueId as JiraIssueId,
 					date: log.date,
-					hoursWorked: log.hours,
+					hoursWorked: Hours.of(log.hours),
 				})),
 		async () =>
 			createJqlPolicy(ruleset, async (issueIds, jqls) =>
@@ -55,7 +56,7 @@ function reconcile(store: FakeStore, week: IsoWeek) {
 			store.bekkEntries(from, to).map((entry) => ({
 				date: entry.date,
 				timecodeId: entry.timecodeId as BekkTimecodeId,
-				hoursWorked: entry.hours,
+				hoursWorked: Hours.of(entry.hours),
 			})),
 	);
 }
@@ -172,13 +173,18 @@ describe("fake store writes", () => {
 		]);
 		expect(store.lockDate()).toBe(IsoWeek.sunday(lockedWeek));
 
-		const signed = { year: 2026, month: 11, payoutHours: 6, flexHours: 3.5 };
+		const signed = {
+			year: 2026,
+			month: 11,
+			payoutHours: Hours.of(6),
+			flexHours: Hours.of(3.5),
+		};
 		expect(store.lockHours(monthEnd, signed)).toEqual([]);
 		expect(store.lockDate()).toBe(monthEnd);
 		expect(store.overtimeSummary(november)).toMatchObject({
-			mandatoryPayout: 0,
-			mandatoryFlex: 0,
-			allocatable: 0,
+			mandatoryPayout: Hours.of(0),
+			mandatoryFlex: Hours.of(0),
+			allocatable: Hours.of(0),
 		});
 	});
 
@@ -187,7 +193,7 @@ describe("fake store writes", () => {
 		expect(store.overtimeSummary(IsoMonth.parse("2026-11"))).toMatchObject({
 			fromWeek: 44,
 			toWeek: 48,
-			allocatable: 7.5,
+			allocatable: Hours.of(7.5),
 		});
 		expect(store.overtimeSummary(IsoMonth.parse("2026-10"))).toMatchObject({
 			fromWeek: 40,
@@ -196,7 +202,7 @@ describe("fake store writes", () => {
 		expect(store.overtimeSummary(IsoMonth.parse("2026-12"))).toMatchObject({
 			fromWeek: 49,
 			toWeek: 52,
-			halfYearClearing: { payoutHours: 2, deletedHours: 0 },
+			halfYearClearing: { payoutHours: Hours.of(2), deletedHours: Hours.of(0) },
 		});
 	});
 });

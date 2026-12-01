@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { Hours } from "./Hours";
 import { formatHours, IsoDate } from "./IsoWeek";
 
 describe("IsoDate.formatLong", () => {
@@ -17,7 +18,7 @@ describe("IsoDate.formatLong", () => {
 
 describe("formatHours", () => {
 	it("uses decimal comma", () => {
-		expect(formatHours(7.5)).toBe("7,5");
-		expect(formatHours(8)).toBe("8");
+		expect(formatHours(Hours.of(7.5))).toBe("7,5");
+		expect(formatHours(Hours.of(8))).toBe("8");
 	});
 });
