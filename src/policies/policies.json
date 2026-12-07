@@ -53,7 +53,14 @@
 				{ "projectKey": "IDPF", "timecode": 1003618, "comment": "Forvaltning" },
 				{
 					"projectKey": "SO",
-					"timecode": 1003691
+					"jql": "component = 12222",
+					"timecode": 1003907,
+					"comment": "Nyutvikling"
+				},
+				{
+					"projectKey": "SO",
+					"timecode": 1003691,
+					"comment": "Forvaltning"
 				},
 				{
 					"projectKey": "UMS",
