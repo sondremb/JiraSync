@@ -22,7 +22,8 @@
   - `jql.ts` evaluates only `project`, `component` and `key` clauses; other JQL fails loudly in `/jql/match`.
 - **Scenarios:**
   - Open `/__fake?scenario=<name>&next=<product URL>`, served by `vitePlugin.ts` outside the app and its router. It writes settings to sessionStorage (`settings.ts`), sets up the app's storage for the scenario (`scenarioSetup.ts`), and redirects to `next` (default `/`).
-  - Scenarios: `default`, `local-ruleset`, `no-lock-date`, `logged-out`. `/__fake?login&next=/` logs back in, keeping the scenario.
+  - Scenarios: `default`, `local-ruleset`, `no-lock-date`, `logged-out`, `wrapped`. `/__fake?login&next=/` logs back in, keeping the scenario.
+  - `wrapped` adds a year of Jira for `/wrapped` (`src/wrapped/fake/`): worklogs from 1 January to three weeks back, with a 50-hour week, Saturdays and a late-night start, plus status changes, comments and issue counts. Its handlers answer the endpoints only Jira Wrapped calls. Every scenario clears the cached Wrapped stats.
   - Read fake settings only from sessionStorage, never from product URLs or routes.
 - **Screenshots:** `pnpm screenshot [--scenario <name>] [--full-page] [--wait-for <selector>] <product URL> <out.png>` (`scripts/screenshot.ts`).
   - It starts its own Vite dev server with the fake backend on a free port, so no `pnpm start` is needed, opens `/__fake?scenario=<name>&next=<product URL>` in headless Chrome via Playwright, and waits for the redirect, network idle and no Designsystemet skeletons (`.ds-skeleton`). Pass `--wait-for` for anything else the page needs.

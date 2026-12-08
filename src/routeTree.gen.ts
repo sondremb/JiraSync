@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as WrappedRouteImport } from './routes/wrapped'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as LogoutRouteImport } from './routes/logout'
 import { Route as LoginRouteImport } from './routes/login'
@@ -19,6 +20,11 @@ import { Route as PolicyNewRouteImport } from './routes/policy.new'
 import { Route as PolicyIdRouteImport } from './routes/policy.$id'
 import { Route as PolicyIdEditRouteImport } from './routes/policy.$id_.edit'
 
+const WrappedRoute = WrappedRouteImport.update({
+  id: '/wrapped',
+  path: '/wrapped',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PrivacyRoute = PrivacyRouteImport.update({
   id: '/privacy',
   path: '/privacy',
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/privacy': typeof PrivacyRoute
+  '/wrapped': typeof WrappedRoute
   '/policy/$id': typeof PolicyIdRoute
   '/policy/new': typeof PolicyNewRoute
   '/policy/': typeof PolicyIndexRoute
@@ -82,6 +89,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/privacy': typeof PrivacyRoute
+  '/wrapped': typeof WrappedRoute
   '/policy/$id': typeof PolicyIdRoute
   '/policy/new': typeof PolicyNewRoute
   '/policy': typeof PolicyIndexRoute
@@ -94,6 +102,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/logout': typeof LogoutRoute
   '/privacy': typeof PrivacyRoute
+  '/wrapped': typeof WrappedRoute
   '/policy/$id': typeof PolicyIdRoute
   '/policy/new': typeof PolicyNewRoute
   '/policy/': typeof PolicyIndexRoute
@@ -107,6 +116,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/privacy'
+    | '/wrapped'
     | '/policy/$id'
     | '/policy/new'
     | '/policy/'
@@ -118,6 +128,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/privacy'
+    | '/wrapped'
     | '/policy/$id'
     | '/policy/new'
     | '/policy'
@@ -129,6 +140,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/logout'
     | '/privacy'
+    | '/wrapped'
     | '/policy/$id'
     | '/policy/new'
     | '/policy/'
@@ -141,6 +153,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   LogoutRoute: typeof LogoutRoute
   PrivacyRoute: typeof PrivacyRoute
+  WrappedRoute: typeof WrappedRoute
   PolicyIdRoute: typeof PolicyIdRoute
   PolicyNewRoute: typeof PolicyNewRoute
   PolicyIndexRoute: typeof PolicyIndexRoute
@@ -149,6 +162,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/wrapped': {
+      id: '/wrapped'
+      path: '/wrapped'
+      fullPath: '/wrapped'
+      preLoaderRoute: typeof WrappedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/privacy': {
       id: '/privacy'
       path: '/privacy'
@@ -221,6 +241,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   LogoutRoute: LogoutRoute,
   PrivacyRoute: PrivacyRoute,
+  WrappedRoute: WrappedRoute,
   PolicyIdRoute: PolicyIdRoute,
   PolicyNewRoute: PolicyNewRoute,
   PolicyIndexRoute: PolicyIndexRoute,

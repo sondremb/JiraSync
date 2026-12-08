@@ -2,7 +2,10 @@ import { isCommonAssetRequest } from "msw";
 import { setupWorker } from "msw/browser";
 import { HttpNetworkFrame } from "msw/experimental";
 import { createFakeStore } from "./fakeStore";
-import { createHandlers } from "./handlers";
+import { createHandlers, fakeJiraAccessToken } from "./handlers";
+import { colleagueAccountId, fakeJiraAccount } from "./fixtures";
+import { createFakeYear, emptyFakeYear } from "../wrapped/fake/fakeYear";
+import { wrappedFakeHandlers } from "../wrapped/fake/handlers";
 import { setUpScenario } from "./scenarioSetup";
 import {
 	readFakeSettings,
@@ -23,11 +26,30 @@ export async function startFakeBackend() {
 		setUpScenario(settings.scenario);
 	}
 
+	// Jira Wrapped (#75): a year of Jira in the `wrapped` scenario
+	const wrappedYear =
+		settings.scenario === "wrapped"
+			? createFakeYear({
+					today: new Date(),
+					accountId: fakeJiraAccount.accountId,
+					colleagueId: colleagueAccountId,
+				})
+			: emptyFakeYear;
 	const store = createFakeStore({
 		today: new Date(),
 		scenario: settings.scenario,
+		extra: wrappedYear,
 	});
-	const worker = setupWorker(...createHandlers(store));
+	const worker = setupWorker(
+		...wrappedFakeHandlers(
+			wrappedYear,
+			store,
+			(request) =>
+				request.headers.get("Authorization") ===
+				`Bearer ${fakeJiraAccessToken}`,
+		),
+		...createHandlers(store),
+	);
 	await worker.start({
 		quiet: true,
 		// Like the "error" strategy, but lets the Vite dev server's own

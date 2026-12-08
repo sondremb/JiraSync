@@ -10,6 +10,7 @@ export const fakeScenarios = [
 	"local-ruleset",
 	"no-lock-date",
 	"logged-out",
+	"wrapped",
 ] as const;
 export type FakeScenario = (typeof fakeScenarios)[number];
 

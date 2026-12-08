@@ -1,0 +1,280 @@
+import { IsoDate } from "../date-time/IsoWeek";
+import { jiraClient } from "../data/jira/jiraclient";
+import { loadWorkedIssueIds } from "../data/jira/loadWorkedIssueIds";
+import type {
+	RawChange,
+	RawIssue,
+	RawStatus,
+	RawWorklog,
+	StatusCategory,
+	WrappedRaw,
+} from "./raw";
+import { quotaMiddleware, type QuotaUsage } from "./quota";
+
+/** The loading screen's messages, in the order the load reaches them. */
+export const loadSteps = [
+	"Finner sakene dine…",
+	"Leser kommentarene dine…",
+	"Teller timene dine…",
+	"Følger sakene dine fra To Do til Done…",
+] as const;
+export type LoadStep = (typeof loadSteps)[number];
+
+/** Parallel worklog requests, so a long year doesn't burst into Jira's rate limit. */
+const concurrency = 4;
+
+/**
+ * Fetches everything Jira Wrapped needs for `year`, raw. Counts requests and
+ * estimated points into `usage`.
+ */
+export async function loadWrappedData(
+	year: number,
+	usage: QuotaUsage,
+	onStep: (step: LoadStep) => void,
+): Promise<WrappedRaw> {
+	const middleware = quotaMiddleware(usage);
+	jiraClient.use(middleware);
+	try {
+		const from = `${year}-01-01`;
+		const to = `${year}-12-31`;
+		const nextYear = `${year + 1}-01-01`;
+
+		onStep("Finner sakene dine…");
+		const [workedIds, createdCount, assignedCount, statuses] =
+			await Promise.all([
+				loadWorkedIssueIds(IsoDate.parse(from), IsoDate.parse(to)),
+				countIssues(
+					`reporter = currentUser() AND created >= "${from}" AND created < "${nextYear}"`,
+				),
+				countIssues(
+					`assignee WAS currentUser() DURING ("${from}", "${nextYear}")`,
+				),
+				loadStatuses(),
+			]);
+
+		onStep("Leser kommentarene dine…");
+		const issues = await searchIssues(
+			`(worklogAuthor = currentUser() AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issuekey in updatedBy(currentUser(), "${from}", "${to}")`,
+		);
+
+		onStep("Teller timene dine…");
+		const worklogs = (
+			await mapPooled(workedIds.map(String), (id) =>
+				loadWorklogs(id, from, nextYear),
+			)
+		).flat();
+
+		onStep("Følger sakene dine fra To Do til Done…");
+		const changelogs = await loadChangelogs(issues.map((issue) => issue.id));
+
+		return {
+			year,
+			issues,
+			worklogs,
+			changelogs,
+			statuses,
+			createdCount,
+			assignedCount,
+		};
+	} finally {
+		jiraClient.eject(middleware);
+	}
+}
+
+/** Jira's offsets lack a colon ("+0100"), which not every `Date` parser accepts. */
+export function toInstant(jiraTime: string): string {
+	const date = new Date(jiraTime.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+	if (Number.isNaN(date.getTime()))
+		throw new Error(`Invalid Jira time: ${jiraTime}`);
+	return date.toISOString();
+}
+
+async function countIssues(jql: string): Promise<number> {
+	const { response, data } = await jiraClient.POST(
+		"/rest/api/3/search/approximate-count",
+		{ body: { jql } },
+	);
+	if (!response.ok || data?.count == null)
+		throw new Error("Failed to count Jira issues");
+	return data.count;
+}
+
+async function loadStatuses(): Promise<RawStatus[]> {
+	const { response, data } = await jiraClient.GET("/rest/api/3/status");
+	if (!response.ok || !data) throw new Error("Failed to load Jira statuses");
+	return data.flatMap((status) => {
+		const category = status.statusCategory?.key;
+		return status.id && isCategory(category)
+			? [{ id: status.id, category }]
+			: [];
+	});
+}
+
+const isCategory = (key: unknown): key is StatusCategory =>
+	key === "new" || key === "indeterminate" || key === "done";
+
+interface SearchFields {
+	summary?: string;
+	project?: { key?: string; name?: string };
+	comment?: {
+		comments?: { author?: { accountId?: string }; created?: string }[];
+	};
+}
+
+async function searchIssues(jql: string): Promise<RawIssue[]> {
+	const issues: RawIssue[] = [];
+	const seenTokens = new Set<string>();
+	let nextPageToken: string | undefined;
+	do {
+		const { response, data } = await jiraClient.POST("/rest/api/3/search/jql", {
+			body: {
+				jql,
+				fields: ["summary", "project", "comment"],
+				maxResults: 100,
+				...(nextPageToken ? { nextPageToken } : {}),
+			},
+		});
+		if (!response.ok || !data?.issues)
+			throw new Error("Failed to search Jira issues");
+		for (const issue of data.issues) {
+			const fields = (issue.fields ?? {}) as SearchFields;
+			if (!issue.id || !issue.key) continue;
+			issues.push({
+				id: issue.id,
+				key: issue.key,
+				summary: fields.summary ?? "",
+				projectKey: fields.project?.key ?? issue.key.split("-")[0],
+				projectName: fields.project?.name ?? fields.project?.key ?? "",
+				comments: (fields.comment?.comments ?? []).flatMap((comment) =>
+					comment.author?.accountId && comment.created
+						? [
+								{
+									authorAccountId: comment.author.accountId,
+									created: toInstant(comment.created),
+								},
+							]
+						: [],
+				),
+			});
+		}
+		nextPageToken = data.isLast === true ? undefined : data.nextPageToken;
+		if (nextPageToken && seenTokens.has(nextPageToken))
+			throw new Error("Repeated Jira issue page");
+		if (nextPageToken) seenTokens.add(nextPageToken);
+	} while (nextPageToken);
+	return issues;
+}
+
+/** Worklogs by anyone that started in the year, in Norway. */
+async function loadWorklogs(
+	issueId: string,
+	from: string,
+	nextYear: string,
+): Promise<RawWorklog[]> {
+	const startedAfter =
+		IsoDate.toDateAt(IsoDate.parse(from), { hours: 0, minutes: 0 }).getTime() -
+		1;
+	const startedBefore = IsoDate.toDateAt(IsoDate.parse(nextYear), {
+		hours: 0,
+		minutes: 0,
+	}).getTime();
+	const worklogs: RawWorklog[] = [];
+	let startAt = 0;
+	for (;;) {
+		const { response, data } = await jiraClient.GET(
+			"/rest/api/3/issue/{issueIdOrKey}/worklog",
+			{
+				params: {
+					path: { issueIdOrKey: issueId },
+					query: { startedAfter, startedBefore, startAt },
+				},
+			},
+		);
+		if (!response.ok || !data?.worklogs || data.total == null)
+			throw new Error(`Failed to load worklogs for Jira issue ${issueId}`);
+		for (const log of data.worklogs) {
+			if (
+				!log.author?.accountId ||
+				!log.started ||
+				log.timeSpentSeconds == null
+			)
+				continue;
+			worklogs.push({
+				issueId,
+				authorAccountId: log.author.accountId,
+				started: toInstant(log.started),
+				seconds: log.timeSpentSeconds,
+			});
+		}
+		startAt += data.worklogs.length;
+		if (startAt >= data.total || data.worklogs.length === 0) return worklogs;
+	}
+}
+
+/** Jira's limit on issues per bulk changelog request. */
+const changelogBatchSize = 1000;
+
+async function loadChangelogs(issueIds: string[]): Promise<RawChange[]> {
+	const changes: RawChange[] = [];
+	for (let i = 0; i < issueIds.length; i += changelogBatchSize) {
+		const batch = issueIds.slice(i, i + changelogBatchSize);
+		let nextPageToken: string | undefined;
+		do {
+			const { response, data } = await jiraClient.POST(
+				"/rest/api/3/changelog/bulkfetch",
+				{
+					body: {
+						issueIdsOrKeys: batch,
+						fieldIds: ["status"],
+						maxResults: 1000,
+						...(nextPageToken ? { nextPageToken } : {}),
+					},
+				},
+			);
+			if (!response.ok || !data)
+				throw new Error("Failed to load Jira changelogs");
+			for (const issue of data.issueChangeLogs ?? []) {
+				for (const history of issue.changeHistories ?? []) {
+					for (const item of history.items ?? []) {
+						if (
+							item.fieldId === "status" &&
+							issue.issueId &&
+							history.created &&
+							item.from &&
+							item.to
+						) {
+							changes.push({
+								issueId: issue.issueId,
+								authorAccountId: history.author?.accountId ?? "",
+								created: toInstant(history.created),
+								fromStatus: item.from,
+								toStatus: item.to,
+							});
+						}
+					}
+				}
+			}
+			nextPageToken = data.nextPageToken ?? undefined;
+		} while (nextPageToken);
+	}
+	return changes;
+}
+
+/** `map` with at most `concurrency` calls in flight, results in input order. */
+async function mapPooled<T, R>(
+	items: T[],
+	fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+	const results: R[] = [];
+	let next = 0;
+	const worker = async () => {
+		while (next < items.length) {
+			const index = next++;
+			results[index] = await fn(items[index]);
+		}
+	};
+	await Promise.all(
+		Array.from({ length: Math.min(concurrency, items.length) }, worker),
+	);
+	return results;
+}
