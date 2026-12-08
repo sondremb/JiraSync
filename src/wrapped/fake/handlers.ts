@@ -53,7 +53,7 @@ export function wrappedFakeHandlers(
 			const { jql } = (await request.json()) as { jql: string };
 			const from = /worklogDate >= "([^"]+)"/.exec(jql)?.[1];
 			const to = /worklogDate <= "([^"]+)"/.exec(jql)?.[1];
-			if (!from || !to || !jql.includes("updatedBy(currentUser()"))
+			if (!from || !to || !jql.includes(`updatedBy("${store.accountId}"`))
 				return HttpResponse.json(
 					{ errorMessages: [`The fake backend can't search for: ${jql}`] },
 					{ status: 400 },

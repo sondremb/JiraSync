@@ -35,33 +35,46 @@ export function useWrapped(year: number) {
 		gcTime: Infinity,
 		retry: false,
 		refetchOnWindowFocus: false,
-		queryFn: async (): Promise<WrappedResult> => {
-			const accountId = await loadAccountId();
-			const storage = getSafeStorage();
-			const cached = loadCachedStats(storage, accountId, year);
-			if (cached) return { ...cached, accountId };
-
-			const usage: QuotaUsage = { requests: 0, points: 0 };
-			let raw: WrappedRaw | undefined = useRawCache
-				? await readRawCache(accountId, year)
-				: undefined;
-			if (raw) {
-				console.info("[wrapped] Raw data from the dev cache: 0 Jira requests");
-			} else {
-				raw = await loadWrappedData(year, usage, setStep);
-				console.info(
-					`[wrapped] Loaded ${year} with ${usage.requests} Jira requests, about ${usage.points} points`,
-				);
-				if (useRawCache) await writeRawCache(accountId, raw);
-			}
-			const result: CachedStats = {
-				stats: computeStats(raw, year, accountId),
-				generatedOn: IsoDate.fromDate(new Date()),
-				usage,
-			};
-			saveCachedStats(storage, accountId, result);
-			return { ...result, accountId };
-		},
+		// The error screen doesn't say what went wrong, so the console does.
+		queryFn: () =>
+			loadStats(year, setStep).catch((error: unknown) => {
+				console.error("[wrapped] Couldn't make the year's stats", error);
+				throw error;
+			}),
 	});
 	return { ...query, step };
+}
+
+async function loadStats(
+	year: number,
+	setStep: (step: LoadStep) => void,
+): Promise<WrappedResult> {
+	const accountId = await loadAccountId();
+	const storage = getSafeStorage();
+	const cached = loadCachedStats(storage, accountId, year);
+	if (cached) return { ...cached, accountId };
+
+	const usage: QuotaUsage = { requests: 0, points: 0 };
+	let raw: WrappedRaw | undefined = useRawCache
+		? await readRawCache(accountId, year)
+		: undefined;
+	if (raw) {
+		console.info("[wrapped] Raw data from the dev cache: 0 Jira requests");
+	} else {
+		try {
+			raw = await loadWrappedData(year, accountId, usage, setStep);
+		} finally {
+			console.info(
+				`[wrapped] Loading ${year} took ${usage.requests} Jira requests, about ${usage.points} points`,
+			);
+		}
+		if (useRawCache) await writeRawCache(accountId, raw);
+	}
+	const result: CachedStats = {
+		stats: computeStats(raw, year, accountId),
+		generatedOn: IsoDate.fromDate(new Date()),
+		usage,
+	};
+	saveCachedStats(storage, accountId, result);
+	return { ...result, accountId };
 }

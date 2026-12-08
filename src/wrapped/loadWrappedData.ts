@@ -29,6 +29,7 @@ const concurrency = 4;
  */
 export async function loadWrappedData(
 	year: number,
+	accountId: string,
 	usage: QuotaUsage,
 	onStep: (step: LoadStep) => void,
 ): Promise<WrappedRaw> {
@@ -53,8 +54,9 @@ export async function loadWrappedData(
 			]);
 
 		onStep("Leser kommentarene dine…");
+		// Functions can't take functions as arguments, so updatedBy gets the account ID, not currentUser().
 		const issues = await searchIssues(
-			`(worklogAuthor = currentUser() AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issuekey in updatedBy(currentUser(), "${from}", "${to}")`,
+			`(worklogAuthor = currentUser() AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issue in updatedBy("${accountId}", "${from}", "${to}")`,
 		);
 
 		onStep("Teller timene dine…");
@@ -81,9 +83,17 @@ export async function loadWrappedData(
 	}
 }
 
-/** Jira's offsets lack a colon ("+0100"), which not every `Date` parser accepts. */
-export function toInstant(jiraTime: string): string {
-	const date = new Date(jiraTime.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"));
+/**
+ * Jira times are text with an offset lacking its colon ("+0100"), which not
+ * every `Date` parser accepts, or, despite the OpenAPI types, epoch milliseconds
+ * (the bulk changelog's `created`).
+ */
+export function toInstant(jiraTime: string | number): string {
+	const date = new Date(
+		typeof jiraTime === "number"
+			? jiraTime
+			: jiraTime.replace(/([+-]\d{2})(\d{2})$/, "$1:$2"),
+	);
 	if (Number.isNaN(date.getTime()))
 		throw new Error(`Invalid Jira time: ${jiraTime}`);
 	return date.toISOString();

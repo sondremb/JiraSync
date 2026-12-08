@@ -43,4 +43,10 @@ describe("toInstant", () => {
 			"2026-03-02T09:15:30.000Z",
 		);
 	});
+
+	test("reads epoch milliseconds", () => {
+		expect(toInstant(Date.parse("2026-03-02T09:15:30Z"))).toBe(
+			"2026-03-02T09:15:30.000Z",
+		);
+	});
 });
