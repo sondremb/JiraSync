@@ -128,7 +128,13 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 					<h2 className={styles.outro__title}>{card.title}</h2>
 					<dl className={styles.outro__facts}>
 						{card.facts.map((fact) => (
-							<div key={fact.label} className={styles.outro__fact}>
+							<div
+								key={fact.label}
+								className={classNames(
+									styles.outro__fact,
+									fact.wide && styles["outro__fact--wide"],
+								)}
+							>
 								<dt className={styles.outro__label}>{fact.label}</dt>
 								<dd className={styles.outro__value}>{fact.value}</dd>
 							</div>

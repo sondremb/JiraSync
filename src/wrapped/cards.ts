@@ -28,7 +28,8 @@ export interface OutroCard {
 	id: "outro";
 	theme: CardTheme;
 	title: string;
-	facts: { label: string; value: string }[];
+	/** A `wide` fact gets a row of its own, for values too long for a tile, like issue keys. */
+	facts: { label: string; value: string; wide?: boolean }[];
 	/** "Per 8. desember 2026" */
 	asOf: string;
 }
@@ -302,8 +303,8 @@ function outro(stats: WrappedStats, generatedOn: IsoDate): OutroCard {
 		theme: "night",
 		title: `Mitt Jira-år ${stats.year}`,
 		facts: [
+			{ label: "Årets sak", value: stats.topIssue?.key ?? "–", wide: true },
 			{ label: "Timer", value: roundHours(stats.totalHours) },
-			{ label: "Årets sak", value: stats.topIssue?.key ?? "–" },
 			{ label: "Hjemmebane", value: stats.topProject?.key ?? "–" },
 			{
 				label: "Råeste uke",

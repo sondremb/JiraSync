@@ -266,7 +266,8 @@
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
 	gap: 1rem;
-	max-width: 42rem;
+	/* Three columns at most, so the five tiles under the wide one fill 3 + 2. */
+	max-width: 36rem;
 }
 
 .outro__fact {
@@ -292,6 +293,16 @@
 	font-weight: 900;
 	letter-spacing: -0.02em;
 	white-space: nowrap;
+}
+
+.outro__fact--wide {
+	grid-column: 1 / -1;
+}
+
+/* Even a row can be too narrow for a long issue key on a phone. */
+.outro__fact--wide .outro__value {
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 
 .outro__asOf {
