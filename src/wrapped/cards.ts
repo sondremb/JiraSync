@@ -1,6 +1,16 @@
-import { IsoDate, IsoMonth, IsoWeek, formatHours } from "../date-time/IsoWeek";
+import { IsoDate, IsoMonth, IsoWeek } from "../date-time/IsoWeek";
 import { nb } from "date-fns/locale/nb";
 import type { WeekdayHours, WrappedStats } from "./computeStats";
+import {
+	capitalize,
+	dayText,
+	formatAverage,
+	formatCount,
+	hoursText,
+	percent,
+	plural,
+	roundHours,
+} from "./format";
 import { personaFor } from "./persona";
 
 /** The colour scheme of a card, a modifier in `Wrapped.module.css`. */
@@ -83,27 +93,6 @@ export interface OutroCard {
 }
 
 export type WrappedCard = StoryCard | OutroCard;
-
-/** "1 time", "3 timer". */
-export const plural = (count: number, one: string, many: string) =>
-	`${formatCount(count)} ${count === 1 ? one : many}`;
-
-const formatCount = (count: number) =>
-	new Intl.NumberFormat("nb-NO").format(count);
-
-/** Hours rounded to the half hour, with a decimal comma: "1 482,5". */
-const roundHours = (hours: number) => formatHours(Math.round(hours * 2) / 2);
-const hoursText = (hours: number) =>
-	`${roundHours(hours)} ${Math.round(hours * 2) / 2 === 1 ? "time" : "timer"}`;
-/** An average, to one decimal: "7,4". */
-const formatAverage = (hours: number) =>
-	new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 }).format(hours);
-const percent = (share: number) => `${Math.round(share * 100)} %`;
-
-const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
-/** "14. mars" */
-const dayText = (date: IsoDate) =>
-	IsoDate.format(date, "d. MMMM", { locale: nb });
 
 /** "12 minutter", "5 timer", "3 dager". */
 export function formatDuration(milliseconds: number): string {
@@ -481,16 +470,24 @@ function loggingHabits(stats: WrappedStats): StoryCard | null {
 	};
 }
 
+/** How many of the other traits the persona card lists. */
+const shownTraits = 3;
+
 function persona(stats: WrappedStats): StoryCard {
-	const { name, line } = personaFor(stats);
+	const { name, hyphenated, emoji, theme, evidence, line, traits } =
+		personaFor(stats);
 	return {
 		kind: "story",
 		id: "persona",
-		theme: "sunrise",
-		kicker: "Din Jira-personlighet",
-		headline: name,
-		caption: `${formatCount(stats.created)} opprettet · ${formatCount(stats.assigned)} tildelt`,
+		theme,
+		kicker: `Din Jira-personlighet ${emoji}`,
+		headline: hyphenated ?? name,
+		caption: evidence,
 		lines: [line],
+		notes: traits.slice(0, shownTraits).map((trait) => ({
+			label: `${trait.emoji} ${trait.name}`,
+			text: trait.evidence,
+		})),
 	};
 }
 
@@ -696,6 +693,11 @@ function topIssue(stats: WrappedStats): StoryCard {
 	};
 }
 
+function outroTitle(stats: WrappedStats): string {
+	const { name, hyphenated } = personaFor(stats);
+	return hyphenated ?? name;
+}
+
 function outro(stats: WrappedStats, generatedOn: IsoDate): OutroCard {
 	const issue = stats.topIssues[0];
 	return {
@@ -703,7 +705,7 @@ function outro(stats: WrappedStats, generatedOn: IsoDate): OutroCard {
 		id: "outro",
 		theme: "night",
 		kicker: `Mitt Jira-år ${stats.year}`,
-		title: personaFor(stats).name,
+		title: outroTitle(stats),
 		facts: [
 			{
 				label: "Årets sak",

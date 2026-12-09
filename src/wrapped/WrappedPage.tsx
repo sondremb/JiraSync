@@ -58,7 +58,7 @@ export const WrappedPage: React.FC = () => {
 			)}
 			{config.debug && (
 				<WrappedDebug
-					usage={data?.usage}
+					result={data}
 					accountId={data?.accountId}
 					viewingAs={data?.viewingAs}
 				/>

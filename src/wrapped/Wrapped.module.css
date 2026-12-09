@@ -588,6 +588,17 @@
 	cursor: pointer;
 }
 
+.debug__input {
+	font: inherit;
+	flex: 1;
+	min-width: 12rem;
+	padding: 0.25rem 0.5rem;
+	border-radius: 0.4rem;
+	border: 0.0625rem solid currentColor;
+	background: transparent;
+	color: inherit;
+}
+
 /*
  * The year card: one square per day, a column per week. The two halves of the
  * year sit side by side when the 53 weeks fit, and stack on a phone.

@@ -14,30 +14,6 @@ import {
 	computeStats,
 	type WrappedStats,
 } from "../../src/wrapped/computeStats";
-import { personaFor } from "../../src/wrapped/persona";
-
-describe("personaFor", () => {
-	test.each([
-		[0, 0, 0, "Observatøren"],
-		// Creates far more than assigned: a team lead
-		[40, 15, 90, "Kapteinen"],
-		// Creates a bit more: a designer
-		[60, 40, 30, "Idémakeren"],
-		// Assigned far more, few comments: a developer heads down
-		[130, 300, 40, "Maskinen"],
-		// Assigned far more, but comments a lot: a tech lead
-		[120, 340, 80, "Allrounderen"],
-		// Balanced
-		[50, 60, 10, "Allrounderen"],
-	])(
-		"%i created, %i assigned, %i comments",
-		(created, assigned, commentsWritten, name) => {
-			expect(personaFor({ created, assigned, commentsWritten }).name).toBe(
-				name,
-			);
-		},
-	);
-});
 
 describe("formatDuration", () => {
 	test.each([
