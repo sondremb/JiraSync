@@ -5,9 +5,11 @@ import type { RawStatus } from "../raw";
  * Fake backend only: a year of Jira for the `wrapped` scenario, from 1 January
  * to three weeks before today, so the recent weeks the front page shows keep
  * their own fixtures. Generated from a fixed seed, so every run is the same.
- * It has a 50-hour week, a few Saturdays and a Sunday, a late-night start,
- * a boomerang issue, a 12-minute fix, plenty of comments, service desk
- * issues with comments but no hours, and two dismissed issues.
+ * It has a 50-hour week, a few Saturdays and a Sunday, a late-night logging,
+ * hours logged on Monday mornings and on the first of the month, one worklog
+ * logged weeks late, a 15-minute worklog, an issue reopened three times, a
+ * 12-minute fix, plenty of comments, service desk issues with comments but
+ * no hours, and two dismissed issues.
  */
 
 export interface FakeYearIssue {
@@ -28,6 +30,7 @@ export interface FakeYearWorklog {
 	date: IsoDate;
 	started: Date;
 	hours: number;
+	created: Date;
 }
 
 export interface FakeYearChange {
@@ -191,6 +194,7 @@ export function createFakeYear({
 		hours: number,
 		time: { hours: number; minutes: number },
 		author = accountId,
+		created = IsoDate.toDateAt(date, time),
 	) =>
 		worklogs.push({
 			id: 50000 + worklogs.length,
@@ -199,7 +203,28 @@ export function createFakeYear({
 			date,
 			started: IsoDate.toDateAt(date, time),
 			hours,
+			created,
 		});
+	/**
+	 * When a working day's hours are logged: most the same afternoon, some
+	 * weeks on the Monday morning after, and the last days of some months on
+	 * the morning of the first.
+	 */
+	const loggedAt = (date: IsoDate) => {
+		const monthEnd = IsoDate.addDays(date, 1).endsWith("-01");
+		if (monthEnd && next() < 0.6)
+			return IsoDate.toDateAt(IsoDate.addDays(date, 1), {
+				hours: 9,
+				minutes: 10,
+			});
+		const week = IsoWeek.fromIsoDate(date);
+		if (Number(week.slice(-2)) % 3 === 0)
+			return IsoDate.toDateAt(IsoWeek.monday(IsoWeek.next(week)), {
+				hours: 8,
+				minutes: 40,
+			});
+		return IsoDate.toDateAt(date, { hours: 15, minutes: 45 });
+	};
 
 	const splits = [[7.5], [4, 3.5], [3, 3, 1.5], [5, 2.5], [6, 1.5]];
 	// A 50-hour week in late spring, the busiest of the year.
@@ -221,11 +246,16 @@ export function createFakeYear({
 		const split = crunch ? [6, 4] : splits[Math.floor(next() * splits.length)];
 		let hour = 8 + Math.floor(next() * 2);
 		let minutes = next() < 0.5 ? 0 : 30;
+		const created = loggedAt(date);
 		for (const hours of split) {
-			log(date, crunch ? byKey("PASX-142") : pickIssue(), hours, {
-				hours: hour,
-				minutes,
-			});
+			log(
+				date,
+				crunch ? byKey("PASX-142") : pickIssue(),
+				hours,
+				{ hours: hour, minutes },
+				accountId,
+				created,
+			);
 			hour += Math.floor(hours);
 			minutes = (minutes + (hours % 1) * 60) % 60;
 		}
@@ -245,9 +275,24 @@ export function createFakeYear({
 	const sundays = weekendDays(7);
 	const sunday = sundays[Math.floor(sundays.length * 0.7)];
 	if (sunday) log(sunday, byKey("PASX-171"), 1.5, { hours: 20, minutes: 15 });
-	// The latest start: a late-night fix.
+	// The latest logging: a late-night fix, logged at once.
 	const lateDay = days.filter((d) => IsoDate.weekday(d) === 3)[10];
-	if (lateDay) log(lateDay, byKey("PASX-171"), 0.5, { hours: 23, minutes: 47 });
+	if (lateDay)
+		log(lateDay, byKey("PASX-171"), 0.25, { hours: 23, minutes: 47 });
+	// Logged 19 days late.
+	const forgotten = days.filter((d) => IsoDate.weekday(d) === 2)[12];
+	if (forgotten)
+		log(
+			forgotten,
+			byKey("SO-6"),
+			1,
+			{ hours: 14, minutes: 0 },
+			accountId,
+			IsoDate.toDateAt(IsoDate.addDays(forgotten, 19), {
+				hours: 13,
+				minutes: 5,
+			}),
+		);
 
 	// Status changes, at fractions of the year so far.
 	const at = (fraction: number, hours = 10, minutes = 0) =>

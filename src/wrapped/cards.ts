@@ -100,6 +100,9 @@ const weekdayNames = [
 ];
 const weekdayShort = ["Ma", "Ti", "On", "To", "Fr", "Lø", "Sø"];
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
+/** "14. mars" */
+const dayText = (date: IsoDate) =>
+	IsoDate.format(date, "d. MMMM", { locale: nb });
 
 /** "12 minutter", "5 timer", "3 dager". */
 export function formatDuration(milliseconds: number): string {
@@ -120,13 +123,25 @@ export const hourUnits: { hours: number; line: (count: string) => string }[] = [
 		// The extended trilogy: 228 + 235 + 263 minutes.
 		hours: 726 / 60,
 		line: (n) =>
-			`Nok til å se Ringenes herre, forlenget utgave, ${n} ganger. Med rulletekst.`,
+			`Nok til å se Ringenes Herre ${n} ganger. Extended Edition, så klart.`,
 	},
 	{
 		// NRK's slow TV from 2011: 134 hours and 42 minutes.
 		hours: 134.7,
 		line: (n) =>
 			`Eller «Hurtigruten minutt for minutt» ${n} ganger. Bergen–Kirkenes, om og om igjen.`,
+	},
+	{
+		// Bergensbanen, Oslo S to Bergen: about seven hours.
+		hours: 7,
+		line: (n) =>
+			`Eller Oslo–Bergen med toget ${n} ganger. Finse i alle årstider.`,
+	},
+	{
+		// Oslo–Tokyo with one stop: about 16 hours each way.
+		hours: 32,
+		line: (n) =>
+			`Eller tur-retur Oslo–Tokyo ${n} ganger. Med mellomlanding, uten jetlag.`,
 	},
 ];
 
@@ -157,10 +172,10 @@ const minDaysForAverage = 4;
 const average = ({ hours, days }: WeekdayHours) =>
 	days >= minDaysForAverage ? hours / days : null;
 
-/** The weekday with the highest average, as an ISO weekday (1 = Monday). */
+/** Monday to Friday with the highest average, as an ISO weekday (1 = Monday). */
 export function favouriteWeekday(weekdays: WeekdayHours[]): number | null {
 	let best: { weekday: number; average: number } | null = null;
-	for (const [index, day] of weekdays.entries()) {
+	for (const [index, day] of weekdays.slice(0, 5).entries()) {
 		const value = average(day);
 		if (value !== null && (best === null || value > best.average))
 			best = { weekday: index + 1, average: value };
@@ -199,11 +214,13 @@ export function wrappedCards(
 		projects(stats),
 		week(stats),
 		afterHours(stats),
+		loggingHabits(stats),
 		persona(stats),
 		done(stats),
+		cardio(stats),
 		comments(stats),
 		awayGame(stats),
-		boomerang(stats),
+		longHaul(stats),
 		topIssues(stats),
 		topIssue(stats),
 		outro(stats, generatedOn),
@@ -218,15 +235,28 @@ function intro(stats: WrappedStats): StoryCard {
 		kicker: "JiraSync presenterer",
 		headline: `Ditt Jira-år ${stats.year}`,
 		lines: [
-			"Timer, saker, kommentarer og en og annen bumerang.",
+			"Timer, saker, kommentarer og noen vaner vi la merke til.",
 			"Bla nedover. Vi har talt alt.",
 		],
 	};
 }
 
+/** A longest day of more than this many hours gets a line. */
+const longDayHours = 9;
+/** A smallest worklog under this many minutes gets a line. */
+const smallWorklogMinutes = 60;
+
 function totalHours(stats: WrappedStats): StoryCard {
 	const unit = hoursUnitLine(stats.totalHours);
 	const onlyProject = stats.projects.length === 1 ? stats.projects[0] : null;
+	const longest =
+		stats.longestDay && stats.longestDay.hours > longDayHours
+			? stats.longestDay
+			: null;
+	const smallest =
+		stats.smallestWorklog && stats.smallestWorklog.minutes < smallWorklogMinutes
+			? stats.smallestWorklog
+			: null;
 	return {
 		kind: "story",
 		id: "hours",
@@ -241,6 +271,16 @@ function totalHours(stats: WrappedStats): StoryCard {
 						`Fordelt på ${plural(stats.daysLogged, "dag", "dager")}.`,
 						...(unit ? [unit] : []),
 						...(onlyProject ? [`Alt sammen i ${onlyProject.name}.`] : []),
+						...(longest
+							? [
+									`Lengste dag: ${hoursText(longest.hours)}, ${dayText(longest.date)}.`,
+								]
+							: []),
+						...(smallest
+							? [
+									`Minste føring: ${plural(smallest.minutes, "minutt", "minutter")} på ${smallest.key}. Hvert minutt teller.`,
+								]
+							: []),
 					],
 	};
 }
@@ -264,15 +304,16 @@ function projects(stats: WrappedStats): StoryCard | null {
 				value: percent(project.share),
 			})),
 		},
-		lines: top.share >= 0.9 ? ["Trofast, med en og annen avstikker."] : [],
+		lines: top.share >= 0.9 ? ["Trofast...ish"] : [],
 	};
 }
 
 function week(stats: WrappedStats): StoryCard {
 	const favourite = favouriteWeekday(stats.weekdays);
-	const averages = stats.weekdays.map((day) =>
-		day.days > 0 ? day.hours / day.days : 0,
-	);
+	// Monday to Friday: the weekend is on the after-hours card, as totals.
+	const averages = stats.weekdays
+		.slice(0, 5)
+		.map((day) => (day.days > 0 ? day.hours / day.days : 0));
 	const tallest = Math.max(...averages);
 	const friday = fridayLine(stats.weekdays);
 	const busiest = [
@@ -316,15 +357,15 @@ function lateHour(time: string): boolean {
 	return hour >= 18 || hour < 5;
 }
 
-/** Only with a weekend day or a late start to show. */
+/** Only with a weekend day or a late logging to show. */
 function afterHours(stats: WrappedStats): StoryCard | null {
-	const saturdays = stats.weekdays[5].days;
-	const sundays = stats.weekdays[6].days;
+	const [saturdays, sundays] = stats.weekdays.slice(5);
+	const weekendHours = saturdays.hours + sundays.hours;
 	const late =
-		stats.latestStart && lateHour(stats.latestStart.time)
-			? stats.latestStart
+		stats.latestLogging && lateHour(stats.latestLogging.time)
+			? stats.latestLogging
 			: null;
-	if (saturdays === 0 && sundays === 0 && !late) return null;
+	if (saturdays.days === 0 && sundays.days === 0 && !late) return null;
 	return {
 		kind: "story",
 		id: "after-hours",
@@ -334,20 +375,86 @@ function afterHours(stats: WrappedStats): StoryCard | null {
 		visual: {
 			kind: "facts",
 			facts: [
-				...(saturdays > 0
-					? [{ label: "Lørdager", value: formatCount(saturdays) }]
+				...(saturdays.days > 0
+					? [{ label: "Lørdager", value: formatCount(saturdays.days) }]
 					: []),
-				...(sundays > 0
-					? [{ label: "Søndager", value: formatCount(sundays) }]
+				...(sundays.days > 0
+					? [{ label: "Søndager", value: formatCount(sundays.days) }]
 					: []),
-				...(late ? [{ label: "Seneste start", value: late.time }] : []),
+				...(late ? [{ label: "Seneste føring", value: late.time }] : []),
 			],
 		},
 		lines: [
-			late
-				? `Kl. ${late.time} på ${late.issueKey}. Inspirasjonen kommer når den kommer.`
-				: "Vi sier ingenting.",
+			...(weekendHours > 0
+				? [
+						`${capitalize(hoursText(weekendHours))} i helgene. Vi sier ingenting.`,
+					]
+				: []),
+			...(late ? [lateLoggingLine(late)] : []),
 		],
+	};
+}
+
+/** The latest logging: about the day itself, or a day gone by. */
+export function lateLoggingLine({
+	time,
+	loggedOn,
+	workedOn,
+	issueKey,
+}: NonNullable<WrappedStats["latestLogging"]>): string {
+	// Logged after midnight counts as the evening before.
+	const evening =
+		Number(time.slice(0, 2)) < 5 ? IsoDate.addDays(loggedOn, -1) : loggedOn;
+	if (workedOn >= evening)
+		return `Kl. ${time} førte du timer på ${issueKey}. Enten jobbet du sent, eller så kom du på det i senga.`;
+	return `Kl. ${time} en ${weekdayNames[IsoDate.weekday(evening) - 1]} førte du timene for ${dayText(workedOn)}. Det kunne visst ikke vente til i morgen.`;
+}
+
+/** Hours logged on Monday mornings from this share of the year make the logging card. */
+const mondayMorningShare = 0.15;
+/** A worklog logged this many days late or more makes the logging card. */
+const hindsightDays = 7;
+
+/**
+ * When hours were logged, not worked. Only with a habit worth poking fun
+ * at: Monday mornings before the weekly lock, the first of the month before
+ * the monthly one, or a worklog long after the fact.
+ */
+function loggingHabits(stats: WrappedStats): StoryCard | null {
+	const monday =
+		stats.mondayMorningShare >= mondayMorningShare
+			? stats.mondayMorningShare
+			: null;
+	const hindsight =
+		stats.hindsight && stats.hindsight.days >= hindsightDays
+			? stats.hindsight
+			: null;
+	const months = stats.monthStartCatchUps;
+	const lines = [
+		...(months > 0
+			? [
+					`${months === 1 ? "Én måned" : capitalize(plural(months, "måned", "måneder"))} ble gjort ferdig om morgenen den første. Like før noen skulle se på tallene.`,
+				]
+			: []),
+		...(hindsight
+			? [
+					`Timene for ${dayText(hindsight.workedOn)} kom inn ${dayText(hindsight.loggedOn)}, ${plural(hindsight.days, "dag", "dager")} senere. For en hukommelse.`,
+				]
+			: []),
+	];
+	if (monday === null && lines.length === 0) return null;
+	return {
+		kind: "story",
+		id: "logging",
+		theme: "sunrise",
+		kicker: "Føringsvaner",
+		...(monday !== null
+			? {
+					headline: percent(monday),
+					caption: "av timene dine ble ført mandag morgen",
+				}
+			: { headline: "Vi la merke til noe." }),
+		lines: lines.length > 0 ? lines : ["Uka er ikke over før låsen sier det."],
 	};
 }
 
@@ -458,21 +565,56 @@ function awayGame(stats: WrappedStats): StoryCard | null {
 	};
 }
 
-function boomerang(stats: WrappedStats): StoryCard {
-	const issue = stats.boomerang;
+/** A long haul shorter than this many days is no journey. */
+const longHaulDays = 60;
+
+/** Only with an issue worked on for months. */
+function longHaul(stats: WrappedStats): StoryCard | null {
+	const issue = stats.longHaul;
+	if (!issue || issue.days < longHaulDays) return null;
 	return {
 		kind: "story",
-		id: "boomerang",
+		id: "long-haul",
 		theme: "ember",
-		kicker: "Årets bumerang",
-		headline: issue?.key ?? "Ingen",
-		caption: issue?.summary,
-		lines: issue
-			? [
-					`Ferdig. Og så ikke. ${issue.reopened === 1 ? "Åpnet igjen én gang" : `Åpnet igjen ${formatCount(issue.reopened)} ganger`}.`,
-					"Noen saker vil bare ikke slippe taket.",
-				]
-			: ["Det som ble ferdig, forble ferdig. Imponerende."],
+		kicker: "Langdistansen",
+		headline: issue.key,
+		caption: issue.summary,
+		lines: [
+			`Første time ${dayText(issue.first)}, siste ${dayText(issue.last)}. ${plural(issue.days, "dag", "dager")} sammen.`,
+			"Noen saker blir med deg hele veien.",
+		],
+	};
+}
+
+/** Only with a status change by the employee. */
+function cardio(stats: WrappedStats): StoryCard | null {
+	const { moves, mostMoved } = stats.cardio;
+	if (moves === 0) return null;
+	const favourite = mostMoved && mostMoved.moves > 1 ? mostMoved : null;
+	return {
+		kind: "story",
+		id: "cardio",
+		theme: "lime",
+		kicker: "Jira-cardio",
+		headline: formatCount(moves),
+		caption:
+			moves === 1 ? "gang flyttet du en sak" : "ganger flyttet du en sak",
+		visual: favourite
+			? {
+					kind: "list",
+					rows: [
+						{
+							key: favourite.key,
+							detail: favourite.summary,
+							value: plural(favourite.moves, "gang", "ganger"),
+						},
+					],
+				}
+			: undefined,
+		lines: [
+			...(favourite ? ["Den du flyttet mest. Den kom seg rundt."] : []),
+			"Teller som trening, hvis du spør oss.",
+		],
 	};
 }
 

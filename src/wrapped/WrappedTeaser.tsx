@@ -33,7 +33,7 @@ export const WrappedTeaser: React.FC = () => {
 					Ditt Jira-år {wrappedYear} er klart 🎁
 				</p>
 				<p className={styles.teaser__text}>
-					Timer, saker og kanskje en bumerang eller to. Ta en titt →
+					Timer, saker og et par vaner vi la merke til. Ta en titt →
 				</p>
 			</Link>
 			<button

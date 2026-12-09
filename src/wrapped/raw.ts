@@ -52,8 +52,13 @@ export interface RawComment {
 export interface RawWorklog {
 	issueId: string;
 	authorAccountId: string;
+	/** When the work started, as the employee entered it. Jira's UI suggests the time of logging. */
 	started: string;
 	seconds: number;
+	/** When the worklog was logged. */
+	created: string;
+	/** When the worklog was last changed: `created` when never changed. */
+	updated: string;
 }
 
 /** One changelog entry's status change, by `authorAccountId`. */

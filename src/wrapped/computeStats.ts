@@ -44,8 +44,33 @@ export interface WrappedStats {
 	busiestMonth: { month: IsoMonth; hours: number } | null;
 	/** Monday first: index 0 is Monday, 6 is Sunday. */
 	weekdays: WeekdayHours[];
-	/** The worklog that started latest in the day, counting the small hours as late evening. */
-	latestStart: { time: string; date: IsoDate; issueKey: string } | null;
+	/** The day with the most hours. */
+	longestDay: { date: IsoDate; hours: number } | null;
+	/** The shortest worklog. */
+	smallestWorklog: (IssueRef & { minutes: number }) | null;
+	/**
+	 * The worklog logged latest in the day, counting the small hours as late
+	 * evening. By when it was logged, not when the work started: Jira's UI
+	 * suggests the time of logging as the start, so starts say little.
+	 */
+	latestLogging: {
+		/** "23:14", in Norway. */
+		time: string;
+		loggedOn: IsoDate;
+		workedOn: IsoDate;
+		issueKey: string;
+	} | null;
+	/** Of the total hours, 0–1: logged on a Monday morning, for earlier days. */
+	mondayMorningShare: number;
+	/** Months whose hours were finished on the morning of the next month's first day. */
+	monthStartCatchUps: number;
+	/** The worklog logged the most days after the day it was for. */
+	hindsight: {
+		workedOn: IsoDate;
+		loggedOn: IsoDate;
+		days: number;
+		issueKey: string;
+	} | null;
 	created: number;
 	assigned: number;
 	/**
@@ -69,7 +94,10 @@ export interface WrappedStats {
 		/** Most comments first. */
 		projects: { key: string; name: string; comments: number }[];
 	};
-	boomerang: (IssueRef & { reopened: number }) | null;
+	/** The issue with the most days between the employee's first and last worklog on it. */
+	longHaul: (IssueRef & { first: IsoDate; last: IsoDate; days: number }) | null;
+	/** Status changes the employee made in the year, and the issue they moved most. */
+	cardio: { moves: number; mostMoved: (IssueRef & { moves: number }) | null };
 }
 
 /** How many issues `topIssues` holds. */
@@ -100,6 +128,7 @@ export function computeStats(
 		.map((log) => ({
 			...log,
 			date: IsoDate.fromDate(new Date(log.started)),
+			loggedOn: IsoDate.fromDate(new Date(log.created)),
 			hours: log.seconds / 3600,
 		}));
 	const totalHours = sum(worklogs.map((log) => log.hours));
@@ -162,12 +191,12 @@ export function computeStats(
 			? { month: busiestMonth[0] as IsoMonth, hours: busiestMonth[1] }
 			: null,
 		weekdays,
-		latestStart: latestStart(worklogs, (id) => ref(id).key),
+		...worklogStats(worklogs, totalHours, ref),
 		created: raw.createdCount,
 		assigned: raw.assignedCount,
 		...doneStats(raw.issues, changes, status, canceled, accountId, inYear, ref),
 		...commentStats(raw.issues, accountId, inYear, myProjects),
-		boomerang: boomerang(changes, status, inYear, ref),
+		cardio: cardio(changes, accountId, inYear, ref),
 	};
 }
 
@@ -210,28 +239,129 @@ const timeFormat = new Intl.DateTimeFormat("en-GB", {
 /** Worklogs started before this hour count as the evening before. */
 const dayStartsAtHour = 5;
 
-function latestStart(
-	worklogs: (RawWorklog & { date: IsoDate })[],
-	keyOf: (issueId: string) => string,
-): WrappedStats["latestStart"] {
-	let best: {
-		score: number;
-		log: RawWorklog & { date: IsoDate };
-		time: string;
-	} | null = null;
-	for (const log of worklogs) {
-		const time = timeFormat.format(new Date(log.started));
-		const [hours, minutes] = time.split(":").map(Number);
-		const score = ((hours - dayStartsAtHour + 24) % 24) * 60 + minutes;
-		if (best === null || score > best.score) best = { score, log, time };
-	}
-	return (
-		best && {
-			time: best.time,
-			date: best.log.date,
-			issueKey: keyOf(best.log.issueId),
-		}
+/** Logged before this hour counts as morning, from `dayStartsAtHour`. */
+const morningEndsAtHour = 11;
+
+const dayMilliseconds = 24 * 3600_000;
+/** Whole days from `from` to `to`. */
+const daysBetween = (from: IsoDate, to: IsoDate) =>
+	Math.round((Date.parse(to) - Date.parse(from)) / dayMilliseconds);
+
+/** The time of day in Norway, "23:14", and minutes since `dayStartsAtHour` for ranking. */
+function timeOfDay(instant: string) {
+	const time = timeFormat.format(new Date(instant));
+	const [hours, minutes] = time.split(":").map(Number);
+	return {
+		time,
+		hours,
+		lateness: ((hours - dayStartsAtHour + 24) % 24) * 60 + minutes,
+	};
+}
+
+type DatedWorklog = RawWorklog & {
+	date: IsoDate;
+	loggedOn: IsoDate;
+	hours: number;
+};
+
+/** Stats from the employee's worklogs alone. Ties go to the earliest worklog. */
+function worklogStats(
+	worklogs: DatedWorklog[],
+	totalHours: number,
+	ref: (issueId: string) => IssueRef,
+): Pick<
+	WrappedStats,
+	| "longestDay"
+	| "smallestWorklog"
+	| "latestLogging"
+	| "mondayMorningShare"
+	| "monthStartCatchUps"
+	| "hindsight"
+	| "longHaul"
+> {
+	const byStart = worklogs.toSorted((a, b) =>
+		a.started.localeCompare(b.started),
 	);
+
+	const longestDay = ranked(
+		sumBy(byStart, (log) => log.date),
+		String,
+	)[0];
+
+	let smallest: DatedWorklog | null = null;
+	let latest: { log: DatedWorklog; time: string; lateness: number } | null =
+		null;
+	let hindsight: { log: DatedWorklog; days: number } | null = null;
+	let mondayMorningHours = 0;
+	const catchUpMonths = new Set<string>();
+	for (const log of byStart) {
+		if (
+			log.seconds > 0 &&
+			(smallest === null || log.seconds < smallest.seconds)
+		)
+			smallest = log;
+		const logged = timeOfDay(log.created);
+		if (latest === null || logged.lateness > latest.lateness)
+			latest = { log, ...logged };
+		const days = daysBetween(log.date, log.loggedOn);
+		if (days > 0 && (hindsight === null || days > hindsight.days))
+			hindsight = { log, days };
+		const morning =
+			logged.hours >= dayStartsAtHour && logged.hours < morningEndsAtHour;
+		if (!morning || days <= 0) continue;
+		if (IsoDate.weekday(log.loggedOn) === 1) mondayMorningHours += log.hours;
+		if (
+			log.loggedOn.endsWith("-01") &&
+			IsoMonth.fromIsoDate(log.date) !== IsoMonth.fromIsoDate(log.loggedOn)
+		)
+			catchUpMonths.add(IsoMonth.fromIsoDate(log.date));
+	}
+
+	const spans = new Map<string, { first: IsoDate; last: IsoDate }>();
+	for (const log of byStart) {
+		const span = spans.get(log.issueId);
+		spans.set(log.issueId, {
+			first: span?.first ?? log.date,
+			last: log.date,
+		});
+	}
+	const longHaul = ranked(
+		new Map(
+			[...spans].map(([id, { first, last }]) => [id, daysBetween(first, last)]),
+		),
+		(id) => ref(id).key,
+	)[0];
+
+	return {
+		longestDay: longestDay
+			? { date: longestDay[0] as IsoDate, hours: longestDay[1] }
+			: null,
+		smallestWorklog: smallest && {
+			...ref(smallest.issueId),
+			minutes: Math.round(smallest.seconds / 60),
+		},
+		latestLogging: latest && {
+			time: latest.time,
+			loggedOn: latest.log.loggedOn,
+			workedOn: latest.log.date,
+			issueKey: ref(latest.log.issueId).key,
+		},
+		mondayMorningShare: totalHours > 0 ? mondayMorningHours / totalHours : 0,
+		monthStartCatchUps: catchUpMonths.size,
+		hindsight: hindsight && {
+			workedOn: hindsight.log.date,
+			loggedOn: hindsight.log.loggedOn,
+			days: hindsight.days,
+			issueKey: ref(hindsight.log.issueId).key,
+		},
+		longHaul: longHaul
+			? {
+					...ref(longHaul[0]),
+					...spans.get(longHaul[0])!,
+					days: longHaul[1],
+				}
+			: null,
+	};
 }
 
 function changesByIssue(changes: RawChange[]): Map<string, RawChange[]> {
@@ -313,26 +443,24 @@ function doneStats(
 	};
 }
 
-/** The issue moved out of Done most often in the year, by anyone. */
-function boomerang(
+/** Status changes the employee made themselves in the year. */
+function cardio(
 	changes: RawChange[],
-	status: Map<string, StatusCategory>,
+	accountId: string,
 	inYear: (instant: string) => boolean,
 	ref: (issueId: string) => IssueRef,
-): WrappedStats["boomerang"] {
-	const isDone = (id: string) => status.get(id) === "done";
-	const reopened = new Map<string, number>();
+): WrappedStats["cardio"] {
+	const moves = new Map<string, number>();
 	for (const change of changes) {
-		if (
-			isDone(change.fromStatus) &&
-			!isDone(change.toStatus) &&
-			inYear(change.created)
-		) {
-			reopened.set(change.issueId, (reopened.get(change.issueId) ?? 0) + 1);
-		}
+		if (change.authorAccountId !== accountId || !inYear(change.created))
+			continue;
+		moves.set(change.issueId, (moves.get(change.issueId) ?? 0) + 1);
 	}
-	const best = ranked(reopened, (id) => ref(id).key)[0];
-	return best ? { ...ref(best[0]), reopened: best[1] } : null;
+	const most = ranked(moves, (id) => ref(id).key)[0];
+	return {
+		moves: sum([...moves.values()]),
+		mostMoved: most ? { ...ref(most[0]), moves: most[1] } : null,
+	};
 }
 
 function commentStats(

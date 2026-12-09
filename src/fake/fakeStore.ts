@@ -26,6 +26,8 @@ export interface FakeWorklog {
 	/** When the work started: 09:00 Norwegian time on `date`. */
 	started: Date;
 	hours: number;
+	/** When it was logged: when it started, unless set. */
+	created?: Date;
 }
 
 export interface FakeBekkEntry {

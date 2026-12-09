@@ -58,8 +58,8 @@ describe("hoursUnitLine", () => {
 	});
 
 	test("skips units the year doesn't fill twice", () => {
-		// 30 hours: only Ringenes herre fits twice
-		expect(hoursUnitLine(30)).toContain("2 ganger");
+		// 16 hours: only Oslo–Bergen fits twice
+		expect(hoursUnitLine(16)).toContain("Oslo–Bergen med toget 2 ganger");
 		expect(hoursUnitLine(10)).toBeNull();
 	});
 });
@@ -89,8 +89,21 @@ describe("the week", () => {
 
 	test("a weekday logged on too few days has no average", () => {
 		const weekdays = week([7.4, 7.5, 7.5, 7.5, 7, 0, 0]);
-		weekdays[6] = { hours: 10, days: 1 };
+		weekdays[0] = { hours: 10, days: 1 };
 		expect(favouriteWeekday(weekdays)).toBe(2);
+	});
+
+	test("the weekend is never the favourite, and has no bars", () => {
+		const weekdays = week([7.4, 7.5, 7.5, 7.5, 7, 9, 9]);
+		expect(favouriteWeekday(weekdays)).toBe(2);
+		const bars = card({ ...emptyYear, weekdays }, "week").visual;
+		expect(bars?.kind === "bars" && bars.bars.map((b) => b.label)).toEqual([
+			"Ma",
+			"Ti",
+			"On",
+			"To",
+			"Fr",
+		]);
 	});
 
 	test("a short Friday gets a line, an ordinary one doesn't", () => {
@@ -142,7 +155,6 @@ describe("wrappedCards", () => {
 			"persona",
 			"done",
 			"comments",
-			"boomerang",
 			"top-issue",
 			"outro",
 		]);
@@ -195,7 +207,7 @@ describe("wrappedCards", () => {
 		);
 	});
 
-	test("the after-hours card needs a weekend day or a late start", () => {
+	test("the after-hours card needs a weekend day or a late logging", () => {
 		const saturday = {
 			...emptyYear,
 			weekdays: emptyYear.weekdays.map((day, index) =>
@@ -203,15 +215,116 @@ describe("wrappedCards", () => {
 			),
 		};
 		expect(ids(saturday)).toContain("after-hours");
-		const afternoon = {
+		expect(card(saturday, "after-hours").lines).toEqual([
+			"2 timer i helgene. Vi sier ingenting.",
+		]);
+		const logged = (time: string, loggedOn: string, workedOn: string) => ({
 			...emptyYear,
-			latestStart: {
-				time: "16:30",
-				date: "2026-03-02" as IsoDate,
+			latestLogging: {
+				time,
+				loggedOn: loggedOn as IsoDate,
+				workedOn: workedOn as IsoDate,
 				issueKey: "PASP-1",
 			},
-		};
-		expect(ids(afternoon)).not.toContain("after-hours");
+		});
+		expect(ids(logged("16:30", "2026-03-02", "2026-03-02"))).not.toContain(
+			"after-hours",
+		);
+		expect(
+			card(logged("23:14", "2026-03-08", "2026-03-03"), "after-hours").lines,
+		).toEqual([
+			"Kl. 23:14 en søndag førte du timene for 3. mars. Det kunne visst ikke vente til i morgen.",
+		]);
+		// After midnight on Wednesday is still Tuesday evening
+		expect(
+			card(logged("01:30", "2026-03-04", "2026-03-03"), "after-hours").lines[0],
+		).toContain("Enten jobbet du sent");
+	});
+
+	test("the hours card mentions a long day and a tiny worklog", () => {
+		const lines = (dayHours: number, minutes: number) =>
+			card(
+				{
+					...emptyYear,
+					totalHours: 1000,
+					daysLogged: 150,
+					longestDay: { date: "2026-03-14" as IsoDate, hours: dayHours },
+					smallestWorklog: { key: "PASP-1", summary: "", minutes },
+				},
+				"hours",
+			).lines;
+		expect(lines(11.5, 15)).toEqual(
+			expect.arrayContaining([
+				"Lengste dag: 11,5 timer, 14. mars.",
+				"Minste føring: 15 minutter på PASP-1. Hvert minutt teller.",
+			]),
+		);
+		expect(lines(9, 60).join()).not.toMatch(/Lengste|Minste/);
+	});
+
+	test("the logging card needs a Monday habit, a month start or a late worklog", () => {
+		expect(ids(emptyYear)).not.toContain("logging");
+		const monday = card({ ...emptyYear, mondayMorningShare: 0.31 }, "logging");
+		expect(monday.headline).toBe("31 %");
+		expect(monday.caption).toBe("av timene dine ble ført mandag morgen");
+		const late = card(
+			{
+				...emptyYear,
+				monthStartCatchUps: 3,
+				hindsight: {
+					workedOn: "2026-03-14" as IsoDate,
+					loggedOn: "2026-04-02" as IsoDate,
+					days: 19,
+					issueKey: "PASP-1",
+				},
+			},
+			"logging",
+		);
+		expect(late.lines).toEqual([
+			"3 måneder ble gjort ferdig om morgenen den første. Like før noen skulle se på tallene.",
+			"Timene for 14. mars kom inn 2. april, 19 dager senere. For en hukommelse.",
+		]);
+		expect(
+			ids({
+				...emptyYear,
+				hindsight: {
+					workedOn: "2026-03-14" as IsoDate,
+					loggedOn: "2026-03-16" as IsoDate,
+					days: 2,
+					issueKey: "PASP-1",
+				},
+			}),
+		).not.toContain("logging");
+	});
+
+	test("the long haul needs months, cardio a move", () => {
+		const haul = (days: number) => ({
+			...emptyYear,
+			longHaul: {
+				key: "PASP-1",
+				summary: "",
+				first: "2026-02-02" as IsoDate,
+				last: "2026-11-13" as IsoDate,
+				days,
+			},
+		});
+		expect(card(haul(284), "long-haul").lines[0]).toBe(
+			"Første time 2. februar, siste 13. november. 284 dager sammen.",
+		);
+		expect(ids(haul(30))).not.toContain("long-haul");
+		expect(ids(emptyYear)).not.toContain("cardio");
+		expect(
+			card(
+				{
+					...emptyYear,
+					cardio: {
+						moves: 340,
+						mostMoved: { key: "PASP-1", summary: "", moves: 9 },
+					},
+				},
+				"cardio",
+			).headline,
+		).toBe("340");
 	});
 
 	test("dismissed issues are a line on the done card, which turns when they are many", () => {

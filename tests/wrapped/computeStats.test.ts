@@ -36,7 +36,11 @@ const issue = (
 	commentTotal,
 });
 
-/** Started at `localTime` in Norway; winter time (UTC+1) unless `utcOffset` says otherwise. */
+/**
+ * Started at `localTime` in Norway; winter time (UTC+1) unless `utcOffset`
+ * says otherwise. Logged when it started, unless `loggedAt` (local time, as
+ * "2026-03-09T08:30") says otherwise.
+ */
 const worklog = (
 	issueId: string,
 	date: string,
@@ -45,13 +49,27 @@ const worklog = (
 		author = me,
 		localTime = "09:00",
 		utcOffset = "+01:00",
-	}: { author?: string; localTime?: string; utcOffset?: string } = {},
-): RawWorklog => ({
-	issueId,
-	authorAccountId: author,
-	started: new Date(`${date}T${localTime}:00${utcOffset}`).toISOString(),
-	seconds: hours * 3600,
-});
+		loggedAt,
+	}: {
+		author?: string;
+		localTime?: string;
+		utcOffset?: string;
+		loggedAt?: string;
+	} = {},
+): RawWorklog => {
+	const started = new Date(`${date}T${localTime}:00${utcOffset}`).toISOString();
+	const created = loggedAt
+		? new Date(`${loggedAt}:00${utcOffset}`).toISOString()
+		: started;
+	return {
+		issueId,
+		authorAccountId: author,
+		started,
+		seconds: Math.round(hours * 3600),
+		created,
+		updated: created,
+	};
+};
 
 const statuses: WrappedRaw["statuses"] = [
 	{ id: "1", name: "To Do", category: "new" },
@@ -159,7 +177,7 @@ describe("worklogs", () => {
 		expect(result.busiestMonth).toEqual({ month: "2026-06", hours: 65 });
 	});
 
-	test("hours and days per weekday, and the latest start", () => {
+	test("hours and days per weekday", () => {
 		const result = stats({
 			worklogs: [
 				worklog("1", "2026-03-02", 7.5), // Monday
@@ -169,7 +187,6 @@ describe("worklogs", () => {
 				worklog("2", "2026-03-07", 1),
 				worklog("2", "2026-03-14", 1), // Saturday
 				worklog("2", "2026-03-15", 1), // Sunday
-				// 01:30 counts as later than 22:15
 				worklog("3", "2026-03-10", 0.5, { localTime: "01:30" }),
 			],
 		});
@@ -182,11 +199,126 @@ describe("worklogs", () => {
 			{ hours: 3, days: 2 },
 			{ hours: 1, days: 1 },
 		]);
-		expect(result.latestStart).toEqual({
+	});
+
+	test("the longest day and the smallest worklog", () => {
+		const result = stats({
+			worklogs: [
+				worklog("1", "2026-03-02", 7.5),
+				worklog("1", "2026-03-03", 6),
+				worklog("2", "2026-03-03", 4),
+				worklog("3", "2026-03-04", 0.25),
+				worklog("4", "2026-03-05", 0.25),
+			],
+		});
+		expect(result.longestDay).toEqual({ date: "2026-03-03", hours: 10 });
+		// Ties go to the earliest
+		expect(result.smallestWorklog).toEqual({
+			key: "PASP-3",
+			summary: "Summary of PASP-3",
+			minutes: 15,
+		});
+	});
+
+	test("the long haul is the issue with the most days between first and last worklog", () => {
+		const result = stats({
+			worklogs: [
+				worklog("1", "2026-02-02", 1),
+				worklog("1", "2026-11-13", 1),
+				worklog("2", "2026-01-05", 100),
+				worklog("2", "2026-03-02", 1),
+				worklog("3", "2026-06-01", 1),
+			],
+		});
+		expect(result.longHaul).toEqual({
+			key: "PASX-1",
+			summary: "Summary of PASX-1",
+			first: "2026-02-02",
+			last: "2026-11-13",
+			days: 284,
+		});
+	});
+});
+
+describe("when hours were logged", () => {
+	test("the latest logging counts by when it was logged, the small hours as late evening", () => {
+		const result = stats({
+			worklogs: [
+				// Started late, logged in the afternoon
+				worklog("1", "2026-03-02", 1, {
+					localTime: "23:00",
+					loggedAt: "2026-03-03T15:00",
+				}),
+				worklog("2", "2026-03-03", 1, { loggedAt: "2026-03-03T22:15" }),
+				// Logged at 01:30 on Sunday: later than 22:15
+				worklog("3", "2026-03-04", 1, { loggedAt: "2026-03-08T01:30" }),
+			],
+		});
+		expect(result.latestLogging).toEqual({
 			time: "01:30",
-			date: "2026-03-10",
+			loggedOn: "2026-03-08",
+			workedOn: "2026-03-04",
 			issueKey: "PASP-3",
 		});
+	});
+
+	test("hours logged on a Monday morning for earlier days", () => {
+		const result = stats({
+			worklogs: [
+				// Last week's, logged Monday morning: counts
+				worklog("1", "2026-03-05", 7.5, { loggedAt: "2026-03-09T08:30" }),
+				worklog("1", "2026-03-06", 7.5, { loggedAt: "2026-03-09T10:59" }),
+				// Logged Monday at 11:00 or later: too late for the morning
+				worklog("1", "2026-03-04", 7.5, { loggedAt: "2026-03-09T11:00" }),
+				// Monday's own hours, logged Monday morning: not catching up
+				worklog("1", "2026-03-09", 7.5, { loggedAt: "2026-03-09T09:00" }),
+			],
+		});
+		expect(result.mondayMorningShare).toBe(0.5);
+	});
+
+	test("months finished on the morning of the first", () => {
+		const result = stats({
+			worklogs: [
+				worklog("1", "2026-03-31", 7.5, { loggedAt: "2026-04-01T09:00" }),
+				worklog("1", "2026-03-30", 7.5, { loggedAt: "2026-04-01T09:05" }),
+				worklog("1", "2026-05-29", 7.5, {
+					loggedAt: "2026-06-01T08:00",
+					utcOffset: "+02:00",
+				}),
+				// The first's own hours, or logged in the afternoon: not catching up
+				worklog("1", "2026-09-01", 7.5, {
+					loggedAt: "2026-09-01T09:00",
+					utcOffset: "+02:00",
+				}),
+				worklog("1", "2026-09-30", 7.5, {
+					loggedAt: "2026-10-01T14:00",
+					utcOffset: "+02:00",
+				}),
+			],
+		});
+		expect(result.monthStartCatchUps).toBe(2);
+	});
+
+	test("hindsight: the worklog logged the most days late", () => {
+		const result = stats({
+			worklogs: [
+				worklog("1", "2026-03-14", 2, { loggedAt: "2026-04-02T09:00" }),
+				worklog("2", "2026-03-02", 2, { loggedAt: "2026-03-09T09:00" }),
+			],
+		});
+		expect(result.hindsight).toEqual({
+			workedOn: "2026-03-14",
+			loggedOn: "2026-04-02",
+			days: 19,
+			issueKey: "PASX-1",
+		});
+	});
+
+	test("logged the same day is no hindsight", () => {
+		const result = stats({ worklogs: [worklog("1", "2026-03-02", 2)] });
+		expect(result.hindsight).toBeNull();
+		expect(result.mondayMorningShare).toBe(0);
 	});
 
 	test("top issues and projects rank by hours, ties going to the lowest key", () => {
@@ -241,43 +373,41 @@ describe("worklogs", () => {
 		expect(result.topIssues).toEqual([]);
 		expect(result.projects).toEqual([]);
 		expect(result.busiestWeek).toBeNull();
-		expect(result.latestStart).toBeNull();
+		expect(result.latestLogging).toBeNull();
+		expect(result.longestDay).toBeNull();
+		expect(result.smallestWorklog).toBeNull();
+		expect(result.longHaul).toBeNull();
 		expect(result.fastestDone).toBeNull();
 		expect(result.mostDiscussed).toBeNull();
-		expect(result.boomerang).toBeNull();
+		expect(result.cardio).toEqual({ moves: 0, mostMoved: null });
 	});
 });
 
 describe("status changes", () => {
-	test("an issue reopened several times is the boomerang", () => {
+	test("cardio counts my own status changes this year", () => {
 		const result = stats({
 			changelogs: [
-				change("1", "2026-02-01T10:00Z", inProgress, done),
-				change("1", "2026-02-02T10:00Z", done, toDo, colleague),
-				change("1", "2026-02-03T10:00Z", toDo, done),
-				change("1", "2026-02-04T10:00Z", done, inProgress, colleague),
-				change("1", "2026-02-05T10:00Z", inProgress, done),
-				change("1", "2026-02-06T10:00Z", done, inProgress),
-				change("2", "2026-02-01T10:00Z", inProgress, done),
-				change("2", "2026-02-02T10:00Z", done, toDo),
-				// Reopened last year: doesn't count
-				change("2", "2025-06-01T10:00Z", done, toDo),
-				change("2", "2025-06-02T10:00Z", done, toDo),
+				change("1", "2026-02-01T10:00Z", toDo, inProgress),
+				change("1", "2026-02-02T10:00Z", inProgress, inReview),
+				change("1", "2026-02-03T10:00Z", inReview, done, colleague),
+				change("2", "2026-02-01T10:00Z", toDo, inProgress),
+				change("2", "2026-02-02T10:00Z", inProgress, done),
+				change("2", "2026-02-03T10:00Z", done, inProgress),
+				// Last year's doesn't count
+				change("3", "2025-06-01T10:00Z", toDo, inProgress),
 			],
 		});
-		expect(result.boomerang).toEqual({
-			key: "PASX-1",
-			summary: "Summary of PASX-1",
-			reopened: 3,
+		expect(result.cardio).toEqual({
+			moves: 5,
+			mostMoved: { key: "PASX-2", summary: "Summary of PASX-2", moves: 3 },
 		});
 	});
 
-	test("moving between two Done statuses is not a reopen", () => {
+	test("moving between two Done statuses is not finishing", () => {
 		const result = stats({
 			statuses: [...statuses, { id: "11", name: "Closed", category: "done" }],
 			changelogs: [change("1", "2026-02-01T10:00Z", done, "11")],
 		});
-		expect(result.boomerang).toBeNull();
 		expect(result.doneCount).toBe(0);
 	});
 

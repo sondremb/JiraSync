@@ -237,6 +237,8 @@ async function loadWorklogs(
 				authorAccountId: log.author.accountId,
 				started: toInstant(log.started),
 				seconds: log.timeSpentSeconds,
+				created: toInstant(log.created ?? log.started),
+				updated: toInstant(log.updated ?? log.created ?? log.started),
 			});
 		}
 		startAt += data.worklogs.length;
