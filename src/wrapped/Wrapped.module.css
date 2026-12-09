@@ -135,11 +135,17 @@
 	color: var(--wrapped-text);
 }
 
-/* Big decorative shapes behind the text. */
+/*
+ * Big decorative shapes behind the text. The base layout is a blob top right
+ * and a ring bottom left; the `card--deco-*` modifiers move them around, so
+ * the cards don't look like the same wallpaper in new colours. They keep to
+ * the edges, away from the text on the left.
+ */
 .card::before,
 .card::after {
 	content: "";
 	position: absolute;
+	box-sizing: border-box;
 	border-radius: 50%;
 	pointer-events: none;
 }
@@ -161,6 +167,90 @@
 	bottom: -12%;
 	border: 2.5rem solid var(--wrapped-shape);
 	opacity: 0.3;
+}
+
+/* A sun rising from the bottom right, a small ring above it. */
+.card--deco-1::before {
+	width: min(120vw, 62rem);
+	right: -30%;
+	top: auto;
+	bottom: -60%;
+	filter: none;
+	opacity: 0.4;
+}
+
+.card--deco-1::after {
+	width: min(30vw, 13rem);
+	left: auto;
+	right: 10%;
+	bottom: auto;
+	top: 9%;
+	border-width: 1.25rem;
+	opacity: 0.45;
+}
+
+/* A tilted pill across the right, a dot below it. */
+.card--deco-2::before {
+	width: min(110vw, 52rem);
+	aspect-ratio: 2.6;
+	border-radius: 999px;
+	right: -28%;
+	top: 6%;
+	rotate: -28deg;
+	filter: none;
+	opacity: 0.35;
+}
+
+.card--deco-2::after {
+	width: min(20vw, 8rem);
+	left: auto;
+	right: 12%;
+	bottom: 12%;
+	border: none;
+	background: var(--wrapped-shape);
+	opacity: 0.55;
+}
+
+/* Ripples: two rings around the same point, off the bottom right corner. */
+.card--deco-3::before,
+.card--deco-3::after {
+	left: auto;
+	top: auto;
+	right: 2%;
+	bottom: 4%;
+	translate: 50% 50%;
+	background: none;
+	filter: none;
+}
+
+.card--deco-3::before {
+	width: min(110vw, 46rem);
+	border: 2.25rem solid var(--wrapped-shape);
+	opacity: 0.3;
+}
+
+.card--deco-3::after {
+	width: min(60vw, 26rem);
+	border: 2.25rem solid var(--wrapped-shape);
+	opacity: 0.45;
+}
+
+/* The base layout turned inside out: a ring top right, a soft blob bottom left. */
+.card--deco-4::before {
+	background: none;
+	border: 3rem solid var(--wrapped-shape);
+	filter: none;
+	opacity: 0.35;
+}
+
+.card--deco-4::after {
+	width: min(60vw, 28rem);
+	left: -14%;
+	bottom: -20%;
+	border: none;
+	background: var(--wrapped-shape);
+	filter: blur(2rem);
+	opacity: 0.45;
 }
 
 .card__content {
@@ -498,43 +588,99 @@
 	cursor: pointer;
 }
 
-/* The week card: average hours per weekday. */
+/*
+ * The year card: one square per day, a column per week. The two halves of the
+ * year sit side by side when the 53 weeks fit, and stack on a phone.
+ */
 
-.bars {
-	display: grid;
-	grid-template-columns: repeat(7, minmax(0, 3.5rem));
-	gap: clamp(0.4rem, 1.5vw, 1rem);
-	block-size: clamp(9rem, 26vh, 14rem);
-	margin-top: 0.5rem;
+.heatmap {
+	container-type: inline-size;
+	margin: 0.75rem 0 0;
 }
 
-.bars__bar {
+.heatmap__grid {
+	--gap: 2px;
+	/* Half the year, about 27 weeks, across the width. */
+	--cell: min(1.1rem, calc((100cqi - 27 * var(--gap)) / 27));
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--gap) * 4) var(--gap);
+}
+
+/* Room for all 53 weeks in one row. */
+@container (min-width: 36rem) {
+	.heatmap__grid {
+		--gap: 3px;
+		--cell: min(1rem, calc((100cqi - 54 * var(--gap)) / 54));
+	}
+}
+
+.heatmap__half {
+	display: flex;
+	gap: var(--gap);
+}
+
+.heatmap__week {
 	display: flex;
 	flex-direction: column;
-	justify-content: flex-end;
-	align-items: center;
-	gap: 0.35rem;
-	min-block-size: 0;
+	gap: var(--gap);
+	inline-size: var(--cell);
 }
 
-.bars__fill {
-	inline-size: 100%;
-	border-radius: 0.6rem 0.6rem 0.2rem 0.2rem;
+.heatmap__days {
+	display: grid;
+	grid-template-rows: repeat(7, var(--cell));
+	gap: var(--gap);
+	border-radius: calc(var(--cell) / 3);
+}
+
+.heatmap__days--busiest {
+	outline: 0.15rem solid var(--wrapped-shape);
+	outline-offset: 0.15rem;
+}
+
+.heatmap__month {
+	block-size: 1.1rem;
+	font-size: 0.75rem;
+	font-weight: 800;
+	white-space: nowrap;
+	opacity: 0.8;
+}
+
+.heatmap__day {
+	inline-size: var(--cell, 0.85rem);
+	aspect-ratio: 1;
+	border-radius: calc(var(--cell, 0.85rem) / 4);
+}
+
+.heatmap__day--0 {
+	background: color-mix(in oklch, var(--wrapped-text) 12%, transparent);
+}
+
+.heatmap__day--1 {
 	background: color-mix(in oklch, var(--wrapped-text) 35%, transparent);
 }
 
-.bars__bar--highlight .bars__fill {
+.heatmap__day--2 {
+	background: color-mix(in oklch, var(--wrapped-text) 60%, transparent);
+}
+
+.heatmap__day--3 {
+	background: color-mix(in oklch, var(--wrapped-text) 88%, transparent);
+}
+
+.heatmap__day--4 {
 	background: var(--wrapped-shape);
 }
 
-.bars__value,
-.bars__label {
-	font-size: clamp(0.8rem, 1.8vw, 1rem);
-	font-weight: 800;
-}
-
-.bars__label {
-	opacity: 0.8;
+.heatmap__legend {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	margin-top: 0.75rem;
+	font-size: 0.85rem;
+	font-weight: 700;
+	opacity: 0.85;
 }
 
 /* Ranked issues and projects. */

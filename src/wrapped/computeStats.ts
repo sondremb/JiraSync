@@ -36,6 +36,8 @@ export interface WrappedStats {
 	totalHours: number;
 	/** Distinct days with a worklog. */
 	daysLogged: number;
+	/** Hours per day, for the days with a worklog, earliest first. */
+	dailyHours: { date: IsoDate; hours: number }[];
 	/** The five issues with the most hours, most first. `share` is of the total hours, 0–1. */
 	topIssues: (IssueRef & { hours: number; share: number })[];
 	/** Every project with hours, most first. */
@@ -185,6 +187,9 @@ export function computeStats(
 		year,
 		totalHours,
 		daysLogged: new Set(worklogs.map((log) => log.date)).size,
+		dailyHours: [...sumBy(worklogs, (log) => log.date)]
+			.map(([date, hours]) => ({ date: date as IsoDate, hours }))
+			.sort((a, b) => a.date.localeCompare(b.date)),
 		topIssues,
 		projects,
 		busiestWeek: busiestWeek

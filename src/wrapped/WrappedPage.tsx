@@ -70,6 +70,9 @@ export const WrappedPage: React.FC = () => {
 const themeClass = (theme: CardTheme) =>
 	classNames(styles.palette, styles[`palette--${theme}`], styles.card);
 
+/** How many decoration layouts `Wrapped.module.css` has: the base one, then `card--deco-1` and up. */
+const decoCount = 5;
+
 const StatusCard: React.FC<{ theme: CardTheme; children: React.ReactNode }> = ({
 	theme,
 	children,
@@ -103,7 +106,10 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 	count,
 }) => (
 	<section
-		className={themeClass(card.theme)}
+		className={classNames(
+			themeClass(card.theme),
+			styles[`card--deco-${index % decoCount}`],
+		)}
 		aria-label={`Kort ${index + 1} av ${count}`}
 		data-card={card.id}
 	>
@@ -177,27 +183,8 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 
 const Visual: React.FC<{ visual: CardVisual }> = ({ visual }) => {
 	switch (visual.kind) {
-		case "bars":
-			return (
-				<div className={styles.bars} role="img" aria-label={barsLabel(visual)}>
-					{visual.bars.map((bar) => (
-						<div
-							key={bar.label}
-							className={classNames(
-								styles.bars__bar,
-								bar.highlight && styles["bars__bar--highlight"],
-							)}
-						>
-							<span className={styles.bars__value}>{bar.text}</span>
-							<span
-								className={styles.bars__fill}
-								style={{ blockSize: `${Math.max(bar.height, 0.02) * 100}%` }}
-							/>
-							<span className={styles.bars__label}>{bar.label}</span>
-						</div>
-					))}
-				</div>
-			);
+		case "heatmap":
+			return <Heatmap visual={visual} />;
 		case "list":
 			return (
 				<ol className={styles.list}>
@@ -231,5 +218,58 @@ const Visual: React.FC<{ visual: CardVisual }> = ({ visual }) => {
 	}
 };
 
-const barsLabel = (visual: Extract<CardVisual, { kind: "bars" }>) =>
-	visual.bars.map((bar) => `${bar.label}: ${bar.text || "0"} timer`).join(", ");
+/** The year in two halves, side by side when there is room, stacked when not. */
+const Heatmap: React.FC<{
+	visual: Extract<CardVisual, { kind: "heatmap" }>;
+}> = ({ visual }) => {
+	const half = Math.ceil(visual.weeks.length / 2);
+	const halves = [visual.weeks.slice(0, half), visual.weeks.slice(half)];
+	return (
+		<figure className={styles.heatmap}>
+			<div
+				className={styles.heatmap__grid}
+				role="img"
+				aria-label={visual.label}
+			>
+				{halves.map((weeks, index) => (
+					<div key={index} className={styles.heatmap__half}>
+						{weeks.map((week, column) => (
+							<div key={column} className={styles.heatmap__week}>
+								<span className={styles.heatmap__month}>{week.month}</span>
+								<span
+									className={classNames(
+										styles.heatmap__days,
+										week.busiest && styles["heatmap__days--busiest"],
+									)}
+								>
+									{week.days.map((level, day) => (
+										<span
+											key={day}
+											className={classNames(
+												styles.heatmap__day,
+												level !== null && styles[`heatmap__day--${level}`],
+											)}
+										/>
+									))}
+								</span>
+							</div>
+						))}
+					</div>
+				))}
+			</div>
+			<figcaption className={styles.heatmap__legend} aria-hidden>
+				Færre timer
+				{([1, 2, 3, 4] as const).map((level) => (
+					<span
+						key={level}
+						className={classNames(
+							styles.heatmap__day,
+							styles[`heatmap__day--${level}`],
+						)}
+					/>
+				))}
+				Flere
+			</figcaption>
+		</figure>
+	);
+};

@@ -1,12 +1,13 @@
 import { describe, expect, test } from "vitest";
-import type { IsoDate } from "../../src/date-time/IsoWeek";
+import type { IsoDate, IsoWeek } from "../../src/date-time/IsoWeek";
 import {
-	favouriteWeekday,
 	formatDuration,
 	fridayLine,
+	heatLevel,
 	hoursUnitLine,
 	topIssueLine,
 	wrappedCards,
+	yearHeatmap,
 	type StoryCard,
 } from "../../src/wrapped/cards";
 import {
@@ -82,35 +83,75 @@ const week = (averages: number[], days = 40) =>
 		days: average > 0 ? days : 0,
 	}));
 
-describe("the week", () => {
-	test("the favourite weekday has the highest average", () => {
-		expect(favouriteWeekday(week([7.4, 7.9, 7.5, 7.5, 6.8, 0, 0]))).toBe(2);
+test("a short Friday gets a line, an ordinary one doesn't", () => {
+	expect(fridayLine(week([7.5, 7.5, 7.5, 7.5, 6.5, 0, 0]))).toBe(
+		"Fredag: 6,5 timer i snitt. Vi skjønner.",
+	);
+	expect(fridayLine(week([7.5, 7.5, 7.5, 7.5, 7.4, 0, 0]))).toBeNull();
+	// A weekday logged on too few days has no average
+	const rare = week([7.5, 7.5, 7.5, 7.5, 0, 0, 0]);
+	rare[4] = { hours: 2, days: 1 };
+	expect(fridayLine(rare)).toBeNull();
+});
+
+describe("the year heatmap", () => {
+	test.each([
+		[0, 0],
+		[2, 1],
+		[5, 2],
+		[7.5, 3],
+		[9, 3],
+		[10, 4],
+	])("%d hours is level %d", (hours, level) => {
+		expect(heatLevel(hours)).toBe(level);
 	});
 
-	test("a weekday logged on too few days has no average", () => {
-		const weekdays = week([7.4, 7.5, 7.5, 7.5, 7, 0, 0]);
-		weekdays[0] = { hours: 10, days: 1 };
-		expect(favouriteWeekday(weekdays)).toBe(2);
+	const heatmap = (generatedOn: string) =>
+		yearHeatmap(
+			{
+				year: 2026,
+				dailyHours: [
+					{ date: "2026-01-01" as IsoDate, hours: 7.5 },
+					{ date: "2026-05-12" as IsoDate, hours: 11 },
+				],
+				busiestWeek: { week: "2026-W20" as IsoWeek, hours: 50 },
+			},
+			generatedOn as IsoDate,
+		);
+
+	test("runs Monday to Sunday from the week of 1 January to the week of 31 December", () => {
+		const weeks = heatmap("2026-12-31");
+		// 1 January 2026 is a Thursday, 31 December too
+		expect(weeks).toHaveLength(53);
+		expect(weeks[0].days).toEqual([null, null, null, 3, 0, 0, 0]);
+		expect(weeks[52].days).toEqual([0, 0, 0, 0, null, null, null]);
 	});
 
-	test("the weekend is never the favourite, and has no bars", () => {
-		const weekdays = week([7.4, 7.5, 7.5, 7.5, 7, 9, 9]);
-		expect(favouriteWeekday(weekdays)).toBe(2);
-		const bars = card({ ...emptyYear, weekdays }, "week").visual;
-		expect(bars?.kind === "bars" && bars.bars.map((b) => b.label)).toEqual([
-			"Ma",
-			"Ti",
-			"On",
-			"To",
-			"Fr",
+	test("marks the busiest week and the weeks months start in", () => {
+		const weeks = heatmap("2026-12-31");
+		expect(weeks.filter((week) => week.busiest)).toEqual([
+			{ month: undefined, busiest: true, days: [0, 4, 0, 0, 0, 0, 0] },
+		]);
+		expect(weeks.map((week) => week.month).filter(Boolean)).toEqual([
+			"jan",
+			"feb",
+			"mar",
+			"apr",
+			"mai",
+			"jun",
+			"jul",
+			"aug",
+			"sep",
+			"okt",
+			"nov",
+			"des",
 		]);
 	});
 
-	test("a short Friday gets a line, an ordinary one doesn't", () => {
-		expect(fridayLine(week([7.5, 7.5, 7.5, 7.5, 6.5, 0, 0]))).toBe(
-			"Fredag: 6,5 timer i snitt. Vi skjønner.",
-		);
-		expect(fridayLine(week([7.5, 7.5, 7.5, 7.5, 7.4, 0, 0]))).toBeNull();
+	test("leaves the days after the stats were generated blank", () => {
+		const weeks = heatmap("2026-12-09");
+		// Week 50: Monday 7 to Sunday 13 December
+		expect(weeks[49].days).toEqual([0, 0, 0, null, null, null, null]);
 	});
 });
 
@@ -151,11 +192,10 @@ describe("wrappedCards", () => {
 		expect(ids(emptyYear)).toEqual([
 			"intro",
 			"hours",
-			"week",
-			"persona",
 			"done",
 			"comments",
 			"top-issue",
+			"persona",
 			"outro",
 		]);
 	});

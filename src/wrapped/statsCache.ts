@@ -7,7 +7,7 @@ import type { QuotaUsage } from "./quota";
  * Bump when `WrappedStats` or how it is computed changes: entries under the
  * old version are then never read again.
  */
-export const statsCacheVersion = 7;
+export const statsCacheVersion = 8;
 
 /** The finished stats and the day they were computed on. */
 export interface CachedStats {

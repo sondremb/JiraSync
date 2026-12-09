@@ -22,16 +22,25 @@ export interface ListRow {
 }
 
 /** What a story card shows under its caption, before its lines. */
+/** How many hours a day had, from 0 (none) to 4 (a long day). */
+export type HeatLevel = 0 | 1 | 2 | 3 | 4;
+
+/** One column of the year heatmap: Monday to Sunday. */
+export interface HeatmapWeek {
+	/** "mar", on the week the month starts in. */
+	month?: string;
+	/** In the year's busiest week. */
+	busiest: boolean;
+	/** Monday first. Null outside the year, or after the stats were generated. */
+	days: (HeatLevel | null)[];
+}
+
 export type CardVisual =
 	| {
-			kind: "bars";
-			/** `height` is 0–1, of the tallest bar. */
-			bars: {
-				label: string;
-				text: string;
-				height: number;
-				highlight: boolean;
-			}[];
+			kind: "heatmap";
+			weeks: HeatmapWeek[];
+			/** What the heatmap shows, for screen readers. */
+			label: string;
 	  }
 	| { kind: "list"; rows: ListRow[] }
 	| { kind: "facts"; facts: { label: string; value: string }[] };
@@ -91,16 +100,6 @@ const formatAverage = (hours: number) =>
 	new Intl.NumberFormat("nb-NO", { maximumFractionDigits: 1 }).format(hours);
 const percent = (share: number) => `${Math.round(share * 100)} %`;
 
-const weekdayNames = [
-	"mandag",
-	"tirsdag",
-	"onsdag",
-	"torsdag",
-	"fredag",
-	"lørdag",
-	"søndag",
-];
-const weekdayShort = ["Ma", "Ti", "On", "To", "Fr", "Lø", "Sø"];
 const capitalize = (text: string) => text[0].toUpperCase() + text.slice(1);
 /** "14. mars" */
 const dayText = (date: IsoDate) =>
@@ -174,17 +173,6 @@ const minDaysForAverage = 4;
 const average = ({ hours, days }: WeekdayHours) =>
 	days >= minDaysForAverage ? hours / days : null;
 
-/** Monday to Friday with the highest average, as an ISO weekday (1 = Monday). */
-export function favouriteWeekday(weekdays: WeekdayHours[]): number | null {
-	let best: { weekday: number; average: number } | null = null;
-	for (const [index, day] of weekdays.slice(0, 5).entries()) {
-		const value = average(day);
-		if (value !== null && (best === null || value > best.average))
-			best = { weekday: index + 1, average: value };
-	}
-	return best?.weekday ?? null;
-}
-
 /** Fridays at least this much shorter than the other weekdays get a line. */
 const shortFriday = 0.93;
 
@@ -214,10 +202,9 @@ export function wrappedCards(
 		intro(stats),
 		totalHours(stats),
 		projects(stats),
-		week(stats),
+		yearCard(stats, generatedOn),
 		afterHours(stats),
 		loggingHabits(stats),
-		persona(stats),
 		done(stats),
 		cardio(stats),
 		comments(stats),
@@ -225,6 +212,7 @@ export function wrappedCards(
 		longHaul(stats),
 		topIssues(stats),
 		topIssue(stats),
+		persona(stats),
 		outro(stats, generatedOn),
 	].filter((card) => card !== null);
 }
@@ -319,45 +307,78 @@ function projects(stats: WrappedStats): StoryCard | null {
 	};
 }
 
-function week(stats: WrappedStats): StoryCard {
-	const favourite = favouriteWeekday(stats.weekdays);
-	// Monday to Friday: the weekend is on the after-hours card, as totals.
-	const averages = stats.weekdays
-		.slice(0, 5)
-		.map((day) => (day.days > 0 ? day.hours / day.days : 0));
-	const tallest = Math.max(...averages);
+/** A day's hours as a heat level: a normal day is 3, a long one 4. */
+export function heatLevel(hours: number): HeatLevel {
+	if (hours <= 0) return 0;
+	if (hours < 4) return 1;
+	if (hours < 7) return 2;
+	if (hours <= 9) return 3;
+	return 4;
+}
+
+/**
+ * The year as columns of weeks, Monday to Sunday, from the week of 1 January
+ * to the week of 31 December. Days after `generatedOn` are left blank, so the
+ * rest of the year doesn't look like days off.
+ */
+export function yearHeatmap(
+	stats: Pick<WrappedStats, "year" | "dailyHours" | "busiestWeek">,
+	generatedOn: IsoDate,
+): HeatmapWeek[] {
+	const prefix = `${stats.year}-`;
+	const first = `${prefix}01-01` as IsoDate;
+	const last = `${prefix}12-31` as IsoDate;
+	const hours = new Map(stats.dailyHours.map((day) => [day.date, day.hours]));
+	const weeks: HeatmapWeek[] = [];
+	for (
+		let monday = IsoDate.addDays(first, 1 - IsoDate.weekday(first));
+		monday <= last;
+		monday = IsoDate.addDays(monday, 7)
+	) {
+		const dates = [0, 1, 2, 3, 4, 5, 6].map((day) =>
+			IsoDate.addDays(monday, day),
+		);
+		const monthStart = dates.find(
+			(date) => date.startsWith(prefix) && date.endsWith("-01"),
+		);
+		weeks.push({
+			month: monthStart
+				? IsoDate.format(monthStart, "MMM", { locale: nb }).slice(0, 3)
+				: undefined,
+			busiest: IsoWeek.fromIsoDate(monday) === stats.busiestWeek?.week,
+			days: dates.map((date) =>
+				date.startsWith(prefix) && date <= generatedOn
+					? heatLevel(hours.get(date) ?? 0)
+					: null,
+			),
+		});
+	}
+	return weeks;
+}
+
+/** The year at a glance, with the busiest week as the headline. Only with hours. */
+function yearCard(stats: WrappedStats, generatedOn: IsoDate): StoryCard | null {
+	const busiest = stats.busiestWeek;
+	if (!busiest) return null;
+	const week = IsoWeek.toParts(busiest.week).week;
 	const friday = fridayLine(stats.weekdays);
-	const busiest = [
-		stats.busiestWeek &&
-			`uke ${IsoWeek.toParts(stats.busiestWeek.week).week} (${hoursText(stats.busiestWeek.hours)})`,
-		stats.busiestMonth && IsoMonth.name(stats.busiestMonth.month),
-	];
 	return {
 		kind: "story",
-		id: "week",
+		id: "year",
 		theme: "ember",
-		kicker: "Uka di",
-		headline: favourite ? capitalize(weekdayNames[favourite - 1]) : "–",
-		caption: favourite
-			? `${formatAverage(averages[favourite - 1])} timer i snitt. Favorittdagen.`
-			: undefined,
-		visual:
-			tallest > 0
-				? {
-						kind: "bars",
-						bars: averages.map((value, index) => ({
-							label: weekdayShort[index],
-							text: value > 0 ? formatAverage(value) : "",
-							height: value / tallest,
-							highlight: index + 1 === favourite,
-						})),
-					}
-				: undefined,
+		kicker: "Året ditt",
+		headline: `Uke ${week}`,
+		caption: `${capitalize(hoursText(busiest.hours))}. Årets travleste uke.`,
+		visual: {
+			kind: "heatmap",
+			weeks: yearHeatmap(stats, generatedOn),
+			label: `Timer per dag i ${stats.year}, én rute per dag. Travleste uke: uke ${week}.`,
+		},
 		lines: [
-			...(friday ? [friday] : []),
-			...(busiest[0] && busiest[1]
-				? [`Travleste uke: ${busiest[0]}. Travleste måned: ${busiest[1]}.`]
+			...(stats.busiestMonth
+				? [`Travleste måned: ${IsoMonth.name(stats.busiestMonth.month)}.`]
 				: []),
+			...(friday ? [friday] : []),
 		],
 	};
 }
@@ -382,7 +403,7 @@ function afterHours(stats: WrappedStats): StoryCard | null {
 		id: "after-hours",
 		theme: "night",
 		kicker: "Etter stengetid",
-		headline: "Vi så det.",
+		headline: "Mens andre hadde fri",
 		visual: {
 			kind: "facts",
 			facts: [
@@ -465,7 +486,7 @@ function persona(stats: WrappedStats): StoryCard {
 	return {
 		kind: "story",
 		id: "persona",
-		theme: "grape",
+		theme: "sunrise",
 		kicker: "Din Jira-personlighet",
 		headline: name,
 		caption: `${formatCount(stats.created)} opprettet · ${formatCount(stats.assigned)} tildelt`,

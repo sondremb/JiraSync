@@ -177,7 +177,7 @@ describe("worklogs", () => {
 		expect(result.busiestMonth).toEqual({ month: "2026-06", hours: 65 });
 	});
 
-	test("hours and days per weekday", () => {
+	test("hours per day and per weekday", () => {
 		const result = stats({
 			worklogs: [
 				worklog("1", "2026-03-02", 7.5), // Monday
@@ -190,6 +190,14 @@ describe("worklogs", () => {
 				worklog("3", "2026-03-10", 0.5, { localTime: "01:30" }),
 			],
 		});
+		expect(result.dailyHours).toEqual([
+			{ date: "2026-03-02", hours: 7.5 },
+			{ date: "2026-03-03", hours: 6 },
+			{ date: "2026-03-07", hours: 2 },
+			{ date: "2026-03-10", hours: 0.5 },
+			{ date: "2026-03-14", hours: 1 },
+			{ date: "2026-03-15", hours: 1 },
+		]);
 		expect(result.weekdays).toEqual([
 			{ hours: 7.5, days: 1 },
 			{ hours: 6.5, days: 2 },
