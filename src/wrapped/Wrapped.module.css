@@ -238,6 +238,30 @@
 	line-height: 1.2;
 }
 
+/* Small labelled lines under the card's lines, like "Lengste dag". */
+.card__notes {
+	margin: 1.75rem 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+	max-width: 40rem;
+}
+
+.card__note-label {
+	font-size: clamp(0.85rem, 1.8vw, 1rem);
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	opacity: 0.8;
+}
+
+.card__note-text {
+	margin: 0.25rem 0 0;
+	font-size: clamp(1.1rem, 2.4vw, 1.6rem);
+	font-weight: 600;
+	line-height: 1.35;
+}
+
 .card__lines {
 	margin: 1rem 0 0;
 	padding: 0;

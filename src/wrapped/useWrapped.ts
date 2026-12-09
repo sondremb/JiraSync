@@ -26,7 +26,7 @@ export interface WrappedResult extends CachedStats {
 }
 
 /**
- * The year's stats: from localStorage if computed before, otherwise loaded
+ * The year's stats: from localStorage if computed before (not in dev), otherwise loaded
  * from Jira once (no retries, no refetching, since every load spends the
  * shared quota) and saved. In dev, `viewAs` (a name, email or account ID)
  * loads a colleague's year instead, to see what real numbers look like.
@@ -59,7 +59,11 @@ async function loadStats(
 	const accountId = viewing?.accountId ?? (await loadAccountId());
 	const viewingAs = viewing?.displayName;
 	const storage = getSafeStorage();
-	const cached = loadCachedStats(storage, accountId, year);
+	// In dev the stats are computed fresh every load: their shape changes
+	// often, and against real Jira the raw data comes from the dev cache.
+	const cached = import.meta.env.DEV
+		? null
+		: loadCachedStats(storage, accountId, year);
 	if (cached) {
 		logStats(viewingAs, cached);
 		return { ...cached, accountId, viewingAs };

@@ -133,6 +133,16 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 							))}
 						</ul>
 					)}
+					{card.notes && card.notes.length > 0 && (
+						<dl className={styles.card__notes}>
+							{card.notes.map((note) => (
+								<div key={note.label}>
+									<dt className={styles["card__note-label"]}>{note.label}</dt>
+									<dd className={styles["card__note-text"]}>{note.text}</dd>
+								</div>
+							))}
+						</dl>
+					)}
 				</>
 			) : (
 				<>

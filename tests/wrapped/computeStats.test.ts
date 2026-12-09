@@ -220,22 +220,30 @@ describe("worklogs", () => {
 		});
 	});
 
-	test("the long haul is the issue with the most days between first and last worklog", () => {
+	test("the long haul is the longest break between two worklogs on one issue", () => {
 		const result = stats({
 			worklogs: [
-				worklog("1", "2026-02-02", 1),
-				worklog("1", "2026-11-13", 1),
-				worklog("2", "2026-01-05", 100),
-				worklog("2", "2026-03-02", 1),
-				worklog("3", "2026-06-01", 1),
+				// Logged all year, but never more than three months apart
+				worklog("1", "2026-01-05", 1),
+				worklog("1", "2026-04-01", 1),
+				worklog("1", "2026-06-29", 1, { utcOffset: "+02:00" }),
+				worklog("1", "2026-09-25", 1, { utcOffset: "+02:00" }),
+				worklog("1", "2026-12-18", 1),
+				// Left in February, back in July
+				worklog("2", "2026-02-02", 1),
+				worklog("2", "2026-02-03", 1),
+				worklog("2", "2026-07-01", 1, { utcOffset: "+02:00" }),
+				worklog("2", "2026-07-02", 1, { utcOffset: "+02:00" }),
+				// One day: no break
+				worklog("3", "2026-06-01", 1, { utcOffset: "+02:00" }),
 			],
 		});
 		expect(result.longHaul).toEqual({
-			key: "PASX-1",
-			summary: "Summary of PASX-1",
-			first: "2026-02-02",
-			last: "2026-11-13",
-			days: 284,
+			key: "PASX-2",
+			summary: "Summary of PASX-2",
+			before: "2026-02-03",
+			after: "2026-07-01",
+			days: 148,
 		});
 	});
 });
@@ -275,29 +283,6 @@ describe("when hours were logged", () => {
 			],
 		});
 		expect(result.mondayMorningShare).toBe(0.5);
-	});
-
-	test("months finished on the morning of the first", () => {
-		const result = stats({
-			worklogs: [
-				worklog("1", "2026-03-31", 7.5, { loggedAt: "2026-04-01T09:00" }),
-				worklog("1", "2026-03-30", 7.5, { loggedAt: "2026-04-01T09:05" }),
-				worklog("1", "2026-05-29", 7.5, {
-					loggedAt: "2026-06-01T08:00",
-					utcOffset: "+02:00",
-				}),
-				// The first's own hours, or logged in the afternoon: not catching up
-				worklog("1", "2026-09-01", 7.5, {
-					loggedAt: "2026-09-01T09:00",
-					utcOffset: "+02:00",
-				}),
-				worklog("1", "2026-09-30", 7.5, {
-					loggedAt: "2026-10-01T14:00",
-					utcOffset: "+02:00",
-				}),
-			],
-		});
-		expect(result.monthStartCatchUps).toBe(2);
 	});
 
 	test("hindsight: the worklog logged the most days late", () => {

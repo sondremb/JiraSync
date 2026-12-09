@@ -62,8 +62,6 @@ export interface WrappedStats {
 	} | null;
 	/** Of the total hours, 0–1: logged on a Monday morning, for earlier days. */
 	mondayMorningShare: number;
-	/** Months whose hours were finished on the morning of the next month's first day. */
-	monthStartCatchUps: number;
 	/** The worklog logged the most days after the day it was for. */
 	hindsight: {
 		workedOn: IsoDate;
@@ -94,8 +92,13 @@ export interface WrappedStats {
 		/** Most comments first. */
 		projects: { key: string; name: string; comments: number }[];
 	};
-	/** The issue with the most days between the employee's first and last worklog on it. */
-	longHaul: (IssueRef & { first: IsoDate; last: IsoDate; days: number }) | null;
+	/**
+	 * The longest break on one issue: the most days between two of the
+	 * employee's worklogs on it in a row, `before` the break and `after` it.
+	 */
+	longHaul:
+		| (IssueRef & { before: IsoDate; after: IsoDate; days: number })
+		| null;
 	/** Status changes the employee made in the year, and the issue they moved most. */
 	cardio: { moves: number; mostMoved: (IssueRef & { moves: number }) | null };
 }
@@ -275,7 +278,6 @@ function worklogStats(
 	| "smallestWorklog"
 	| "latestLogging"
 	| "mondayMorningShare"
-	| "monthStartCatchUps"
 	| "hindsight"
 	| "longHaul"
 > {
@@ -293,7 +295,6 @@ function worklogStats(
 		null;
 	let hindsight: { log: DatedWorklog; days: number } | null = null;
 	let mondayMorningHours = 0;
-	const catchUpMonths = new Set<string>();
 	for (const log of byStart) {
 		if (
 			log.seconds > 0 &&
@@ -310,27 +311,22 @@ function worklogStats(
 			logged.hours >= dayStartsAtHour && logged.hours < morningEndsAtHour;
 		if (!morning || days <= 0) continue;
 		if (IsoDate.weekday(log.loggedOn) === 1) mondayMorningHours += log.hours;
-		if (
-			log.loggedOn.endsWith("-01") &&
-			IsoMonth.fromIsoDate(log.date) !== IsoMonth.fromIsoDate(log.loggedOn)
-		)
-			catchUpMonths.add(IsoMonth.fromIsoDate(log.date));
 	}
 
-	const spans = new Map<string, { first: IsoDate; last: IsoDate }>();
+	const lastWorked = new Map<string, IsoDate>();
+	const breaks = new Map<string, { before: IsoDate; after: IsoDate }>();
+	const breakDays = new Map<string, number>();
 	for (const log of byStart) {
-		const span = spans.get(log.issueId);
-		spans.set(log.issueId, {
-			first: span?.first ?? log.date,
-			last: log.date,
-		});
+		const before = lastWorked.get(log.issueId);
+		lastWorked.set(log.issueId, log.date);
+		if (!before) continue;
+		const days = daysBetween(before, log.date);
+		if (days > (breakDays.get(log.issueId) ?? 0)) {
+			breakDays.set(log.issueId, days);
+			breaks.set(log.issueId, { before, after: log.date });
+		}
 	}
-	const longHaul = ranked(
-		new Map(
-			[...spans].map(([id, { first, last }]) => [id, daysBetween(first, last)]),
-		),
-		(id) => ref(id).key,
-	)[0];
+	const longHaul = ranked(breakDays, (id) => ref(id).key)[0];
 
 	return {
 		longestDay: longestDay
@@ -347,7 +343,6 @@ function worklogStats(
 			issueKey: ref(latest.log.issueId).key,
 		},
 		mondayMorningShare: totalHours > 0 ? mondayMorningHours / totalHours : 0,
-		monthStartCatchUps: catchUpMonths.size,
 		hindsight: hindsight && {
 			workedOn: hindsight.log.date,
 			loggedOn: hindsight.log.loggedOn,
@@ -357,7 +352,7 @@ function worklogStats(
 		longHaul: longHaul
 			? {
 					...ref(longHaul[0]),
-					...spans.get(longHaul[0])!,
+					...breaks.get(longHaul[0])!,
 					days: longHaul[1],
 				}
 			: null,

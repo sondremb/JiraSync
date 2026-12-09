@@ -6,8 +6,7 @@ import type { RawStatus } from "../raw";
  * to three weeks before today, so the recent weeks the front page shows keep
  * their own fixtures. Generated from a fixed seed, so every run is the same.
  * It has a 50-hour week, a few Saturdays and a Sunday, a late-night logging,
- * hours logged on Monday mornings and on the first of the month, one worklog
- * logged weeks late, a 15-minute worklog, an issue reopened three times, a
+ * hours logged on Monday mornings, one worklog logged weeks late, a 15-minute worklog, an issue reopened three times, a
  * 12-minute fix, plenty of comments, service desk issues with comments but
  * no hours, and two dismissed issues.
  */
@@ -205,18 +204,8 @@ export function createFakeYear({
 			hours,
 			created,
 		});
-	/**
-	 * When a working day's hours are logged: most the same afternoon, some
-	 * weeks on the Monday morning after, and the last days of some months on
-	 * the morning of the first.
-	 */
+	/** When a working day's hours are logged: most the same afternoon, some weeks on the Monday morning after. */
 	const loggedAt = (date: IsoDate) => {
-		const monthEnd = IsoDate.addDays(date, 1).endsWith("-01");
-		if (monthEnd && next() < 0.6)
-			return IsoDate.toDateAt(IsoDate.addDays(date, 1), {
-				hours: 9,
-				minutes: 10,
-			});
 		const week = IsoWeek.fromIsoDate(date);
 		if (Number(week.slice(-2)) % 3 === 0)
 			return IsoDate.toDateAt(IsoWeek.monday(IsoWeek.next(week)), {

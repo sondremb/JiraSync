@@ -233,7 +233,7 @@ describe("wrappedCards", () => {
 		expect(
 			card(logged("23:14", "2026-03-08", "2026-03-03"), "after-hours").lines,
 		).toEqual([
-			"Kl. 23:14 en søndag førte du timene for 3. mars. Det kunne visst ikke vente til i morgen.",
+			"Kl. 23:14 førte du timene for 3. mars. Det kunne visst ikke vente til i morgen.",
 		]);
 		// After midnight on Wednesday is still Tuesday evening
 		expect(
@@ -241,8 +241,8 @@ describe("wrappedCards", () => {
 		).toContain("Enten jobbet du sent");
 	});
 
-	test("the hours card mentions a long day and a tiny worklog", () => {
-		const lines = (dayHours: number, minutes: number) =>
+	test("the hours card notes a long day and a tiny worklog", () => {
+		const notes = (dayHours: number, minutes: number) =>
 			card(
 				{
 					...emptyYear,
@@ -252,17 +252,24 @@ describe("wrappedCards", () => {
 					smallestWorklog: { key: "PASP-1", summary: "", minutes },
 				},
 				"hours",
-			).lines;
-		expect(lines(11.5, 15)).toEqual(
-			expect.arrayContaining([
-				"Lengste dag: 11,5 timer, 14. mars.",
-				"Minste føring: 15 minutter på PASP-1. Hvert minutt teller.",
-			]),
-		);
-		expect(lines(9, 60).join()).not.toMatch(/Lengste|Minste/);
+			).notes;
+		expect(notes(10.5, 15)).toEqual([
+			{
+				label: "Minste føring",
+				text: "15 minutter på PASP-1. Hvert minutt teller.",
+			},
+			{
+				label: "Lengste dag",
+				text: "14. mars, 10,5 timer. Ble det overtidsmat?",
+			},
+		]);
+		expect(notes(9.5, 60)).toEqual([
+			{ label: "Lengste dag", text: "14. mars, 9,5 timer." },
+		]);
+		expect(notes(9, 60)).toEqual([]);
 	});
 
-	test("the logging card needs a Monday habit, a month start or a late worklog", () => {
+	test("the logging card needs a Monday habit or a late worklog", () => {
 		expect(ids(emptyYear)).not.toContain("logging");
 		const monday = card({ ...emptyYear, mondayMorningShare: 0.31 }, "logging");
 		expect(monday.headline).toBe("31 %");
@@ -270,7 +277,6 @@ describe("wrappedCards", () => {
 		const late = card(
 			{
 				...emptyYear,
-				monthStartCatchUps: 3,
 				hindsight: {
 					workedOn: "2026-03-14" as IsoDate,
 					loggedOn: "2026-04-02" as IsoDate,
@@ -281,7 +287,6 @@ describe("wrappedCards", () => {
 			"logging",
 		);
 		expect(late.lines).toEqual([
-			"3 måneder ble gjort ferdig om morgenen den første. Like før noen skulle se på tallene.",
 			"Timene for 14. mars kom inn 2. april, 19 dager senere. For en hukommelse.",
 		]);
 		expect(
@@ -303,13 +308,13 @@ describe("wrappedCards", () => {
 			longHaul: {
 				key: "PASP-1",
 				summary: "",
-				first: "2026-02-02" as IsoDate,
-				last: "2026-11-13" as IsoDate,
+				before: "2026-02-03" as IsoDate,
+				after: "2026-07-01" as IsoDate,
 				days,
 			},
 		});
-		expect(card(haul(284), "long-haul").lines[0]).toBe(
-			"Første time 2. februar, siste 13. november. 284 dager sammen.",
+		expect(card(haul(148), "long-haul").lines[0]).toBe(
+			"Etter 3. februar ble det stille. 148 dager senere, 1. juli, var dere sammen igjen.",
 		);
 		expect(ids(haul(30))).not.toContain("long-haul");
 		expect(ids(emptyYear)).not.toContain("cardio");

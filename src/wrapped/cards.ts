@@ -47,6 +47,8 @@ export interface StoryCard {
 	caption?: string;
 	visual?: CardVisual;
 	lines: string[];
+	/** After the lines: a small label, and a line about it. */
+	notes?: { label: string; text: string }[];
 }
 
 export interface OutroFact {
@@ -241,9 +243,11 @@ function intro(stats: WrappedStats): StoryCard {
 	};
 }
 
-/** A longest day of more than this many hours gets a line. */
+/** A longest day of more than this many hours gets a note. */
 const longDayHours = 9;
-/** A smallest worklog under this many minutes gets a line. */
+/** A longest day of at least this many hours gets a question. */
+const overtimeDinnerHours = 10;
+/** A smallest worklog under this many minutes gets a note. */
 const smallWorklogMinutes = 60;
 
 function totalHours(stats: WrappedStats): StoryCard {
@@ -268,20 +272,27 @@ function totalHours(stats: WrappedStats): StoryCard {
 			stats.daysLogged === 0
 				? ["Jira og du tok det med ro i år. Det er også en stil."]
 				: [
-						`Fordelt på ${plural(stats.daysLogged, "dag", "dager")}.`,
 						...(unit ? [unit] : []),
 						...(onlyProject ? [`Alt sammen i ${onlyProject.name}.`] : []),
-						...(longest
-							? [
-									`Lengste dag: ${hoursText(longest.hours)}, ${dayText(longest.date)}.`,
-								]
-							: []),
-						...(smallest
-							? [
-									`Minste føring: ${plural(smallest.minutes, "minutt", "minutter")} på ${smallest.key}. Hvert minutt teller.`,
-								]
-							: []),
 					],
+		notes: [
+			...(smallest
+				? [
+						{
+							label: "Minste føring",
+							text: `${plural(smallest.minutes, "minutt", "minutter")} på ${smallest.key}. Hvert minutt teller.`,
+						},
+					]
+				: []),
+			...(longest
+				? [
+						{
+							label: "Lengste dag",
+							text: `${capitalize(dayText(longest.date))}, ${hoursText(longest.hours)}.${longest.hours >= overtimeDinnerHours ? " Ble det overtidsmat?" : ""}`,
+						},
+					]
+				: []),
+		],
 	};
 }
 
@@ -407,7 +418,7 @@ export function lateLoggingLine({
 		Number(time.slice(0, 2)) < 5 ? IsoDate.addDays(loggedOn, -1) : loggedOn;
 	if (workedOn >= evening)
 		return `Kl. ${time} førte du timer på ${issueKey}. Enten jobbet du sent, eller så kom du på det i senga.`;
-	return `Kl. ${time} en ${weekdayNames[IsoDate.weekday(evening) - 1]} førte du timene for ${dayText(workedOn)}. Det kunne visst ikke vente til i morgen.`;
+	return `Kl. ${time} førte du timene for ${dayText(workedOn)}. Det kunne visst ikke vente til i morgen.`;
 }
 
 /** Hours logged on Monday mornings from this share of the year make the logging card. */
@@ -417,8 +428,7 @@ const hindsightDays = 7;
 
 /**
  * When hours were logged, not worked. Only with a habit worth poking fun
- * at: Monday mornings before the weekly lock, the first of the month before
- * the monthly one, or a worklog long after the fact.
+ * at: Monday mornings before the weekly lock, or a worklog long after the fact.
  */
 function loggingHabits(stats: WrappedStats): StoryCard | null {
 	const monday =
@@ -429,19 +439,11 @@ function loggingHabits(stats: WrappedStats): StoryCard | null {
 		stats.hindsight && stats.hindsight.days >= hindsightDays
 			? stats.hindsight
 			: null;
-	const months = stats.monthStartCatchUps;
-	const lines = [
-		...(months > 0
-			? [
-					`${months === 1 ? "Én måned" : capitalize(plural(months, "måned", "måneder"))} ble gjort ferdig om morgenen den første. Like før noen skulle se på tallene.`,
-				]
-			: []),
-		...(hindsight
-			? [
-					`Timene for ${dayText(hindsight.workedOn)} kom inn ${dayText(hindsight.loggedOn)}, ${plural(hindsight.days, "dag", "dager")} senere. For en hukommelse.`,
-				]
-			: []),
-	];
+	const lines = hindsight
+		? [
+				`Timene for ${dayText(hindsight.workedOn)} kom inn ${dayText(hindsight.loggedOn)}, ${plural(hindsight.days, "dag", "dager")} senere. For en hukommelse.`,
+			]
+		: [];
 	if (monday === null && lines.length === 0) return null;
 	return {
 		kind: "story",
@@ -565,10 +567,10 @@ function awayGame(stats: WrappedStats): StoryCard | null {
 	};
 }
 
-/** A long haul shorter than this many days is no journey. */
+/** A break shorter than this many days is a holiday, not a long haul. */
 const longHaulDays = 60;
 
-/** Only with an issue worked on for months. */
+/** Only with an issue left for months, then picked up again. */
 function longHaul(stats: WrappedStats): StoryCard | null {
 	const issue = stats.longHaul;
 	if (!issue || issue.days < longHaulDays) return null;
@@ -580,8 +582,8 @@ function longHaul(stats: WrappedStats): StoryCard | null {
 		headline: issue.key,
 		caption: issue.summary,
 		lines: [
-			`Første time ${dayText(issue.first)}, siste ${dayText(issue.last)}. ${plural(issue.days, "dag", "dager")} sammen.`,
-			"Noen saker blir med deg hele veien.",
+			`Etter ${dayText(issue.before)} ble det stille. ${capitalize(plural(issue.days, "dag", "dager"))} senere, ${dayText(issue.after)}, var dere sammen igjen.`,
+			"Noen saker slipper deg aldri helt.",
 		],
 	};
 }
@@ -598,7 +600,9 @@ function cardio(stats: WrappedStats): StoryCard | null {
 		kicker: "Jira-cardio",
 		headline: formatCount(moves),
 		caption:
-			moves === 1 ? "gang flyttet du en sak" : "ganger flyttet du en sak",
+			moves === 1
+				? "statusendring, gjort av deg"
+				: "statusendringer, gjort av deg",
 		visual: favourite
 			? {
 					kind: "list",
