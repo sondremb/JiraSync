@@ -693,19 +693,21 @@ function topIssue(stats: WrappedStats): StoryCard {
 	};
 }
 
-function outroTitle(stats: WrappedStats): string {
-	const { name, hyphenated } = personaFor(stats);
-	return hyphenated ?? name;
-}
-
+/**
+ * A summary to screenshot: the persona, Årets sak and a number from each of
+ * the big cards. A card left out of this year leaves its tile out too.
+ */
 function outro(stats: WrappedStats, generatedOn: IsoDate): OutroCard {
+	const { name, hyphenated, emoji } = personaFor(stats);
 	const issue = stats.topIssues[0];
+	const busiest = stats.busiestWeek;
+	const { moves } = stats.cardio;
 	return {
 		kind: "outro",
 		id: "outro",
 		theme: "night",
-		kicker: `Mitt Jira-år ${stats.year}`,
-		title: outroTitle(stats),
+		kicker: `Mitt Jira-år ${stats.year} ${emoji}`,
+		title: hyphenated ?? name,
 		facts: [
 			{
 				label: "Årets sak",
@@ -715,10 +717,19 @@ function outro(stats: WrappedStats, generatedOn: IsoDate): OutroCard {
 			},
 			{ label: "Timer", value: roundHours(stats.totalHours) },
 			{ label: "Dager", value: formatCount(stats.daysLogged) },
+			...(busiest
+				? [
+						{
+							label: "Toppuke",
+							value: `Uke ${IsoWeek.toParts(busiest.week).week}`,
+						},
+					]
+				: []),
 			{ label: "I mål", value: formatCount(stats.doneCount) },
 			{ label: "Kommentarer", value: formatCount(stats.commentsWritten) },
-			{ label: "Opprettet", value: formatCount(stats.created) },
-			{ label: "Tildelt", value: formatCount(stats.assigned) },
+			...(moves > 0
+				? [{ label: "Jira-cardio", value: formatCount(moves) }]
+				: []),
 		],
 		asOf: `Per ${IsoDate.format(generatedOn, "d. MMMM yyyy", { locale: nb })}`,
 	};

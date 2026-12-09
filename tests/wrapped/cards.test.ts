@@ -381,4 +381,26 @@ describe("wrappedCards", () => {
 		const outro = wrappedCards(emptyYear, today).at(-1);
 		expect(outro?.kind === "outro" && outro.asOf).toBe("Per 8. desember 2026");
 	});
+
+	test("the outro leaves out the tiles of cards the year skipped", () => {
+		const labels = (stats: WrappedStats) => {
+			const outro = wrappedCards(stats, today).at(-1);
+			return outro?.kind === "outro" ? outro.facts.map((f) => f.label) : [];
+		};
+		expect(labels(emptyYear)).not.toContain("Toppuke");
+		expect(labels(emptyYear)).not.toContain("Jira-cardio");
+
+		const busy = {
+			...emptyYear,
+			busiestWeek: { week: "2026-W37" as IsoWeek, hours: 50 },
+			cardio: { moves: 12, mostMoved: null },
+		};
+		const outro = wrappedCards(busy, today).at(-1);
+		expect(outro?.kind === "outro" && outro.facts).toEqual(
+			expect.arrayContaining([
+				{ label: "Toppuke", value: "Uke 37" },
+				{ label: "Jira-cardio", value: "12" },
+			]),
+		);
+	});
 });
