@@ -17,38 +17,63 @@ export interface IssueRef {
 	summary: string;
 }
 
+export interface ProjectHours {
+	key: string;
+	name: string;
+	hours: number;
+	/** Of the total hours, 0–1. */
+	share: number;
+}
+
+export interface WeekdayHours {
+	hours: number;
+	/** Distinct days on this weekday with a worklog. */
+	days: number;
+}
+
 export interface WrappedStats {
 	year: number;
 	totalHours: number;
 	/** Distinct days with a worklog. */
 	daysLogged: number;
-	topIssue: (IssueRef & { hours: number }) | null;
-	topProject: {
-		key: string;
-		name: string;
-		hours: number;
-		/** Of the total hours, 0–1. */
-		share: number;
-	} | null;
-	projectCount: number;
+	/** The five issues with the most hours, most first. `share` is of the total hours, 0–1. */
+	topIssues: (IssueRef & { hours: number; share: number })[];
+	/** Every project with hours, most first. */
+	projects: ProjectHours[];
 	busiestWeek: { week: IsoWeek; hours: number } | null;
 	busiestMonth: { month: IsoMonth; hours: number } | null;
-	/** ISO weekday, 1 = Monday. */
-	favouriteWeekday: { weekday: number; hours: number } | null;
-	/** Distinct Saturdays and Sundays with a worklog. */
-	saturdays: number;
-	sundays: number;
+	/** Monday first: index 0 is Monday, 6 is Sunday. */
+	weekdays: WeekdayHours[];
 	/** The worklog that started latest in the day, counting the small hours as late evening. */
 	latestStart: { time: string; date: IsoDate; issueKey: string } | null;
 	created: number;
 	assigned: number;
-	/** Issues the employee moved to a Done status in the year. */
+	/**
+	 * Issues assigned to the employee that were finished in the year, whoever
+	 * moved them to Done. Dismissed issues don't count.
+	 */
 	doneCount: number;
 	fastestDone: (IssueRef & { milliseconds: number }) | null;
+	/**
+	 * Issues assigned to the employee that went to Done in the year without
+	 * being done: into Canceled, or with a resolution cause.
+	 */
+	dismissedCount: number;
 	commentsWritten: number;
+	/** Of the issues the employee commented on in the year, the one with the most comments ever. */
 	mostDiscussed: (IssueRef & { comments: number }) | null;
+	/** Comments in the year on issues in projects the employee logged no hours in. */
+	awayGame: {
+		comments: number;
+		issues: number;
+		/** Most comments first. */
+		projects: { key: string; name: string; comments: number }[];
+	};
 	boomerang: (IssueRef & { reopened: number }) | null;
 }
+
+/** How many issues `topIssues` holds. */
+const topIssueCount = 5;
 
 /**
  * The year's stats from the raw Jira data. Only the employee's own worklogs,
@@ -79,74 +104,69 @@ export function computeStats(
 		}));
 	const totalHours = sum(worklogs.map((log) => log.hours));
 
-	const byIssue = sumBy(worklogs, (log) => log.issueId);
-	const topIssueEntry = top(byIssue, (id) => ref(id).key);
-	const byProject = sumBy(
-		worklogs,
-		(log) => issues.get(log.issueId)?.projectKey ?? "?",
-	);
-	const topProjectEntry = top(byProject, (key) => key);
+	const topIssues = ranked(
+		sumBy(worklogs, (log) => log.issueId),
+		(id) => ref(id).key,
+	)
+		.slice(0, topIssueCount)
+		.map(([id, hours]) => ({ ...ref(id), hours, share: hours / totalHours }));
 	const projectName = (key: string) =>
 		raw.issues.find((issue) => issue.projectKey === key)?.projectName ?? key;
+	const projects = ranked(
+		sumBy(worklogs, (log) => issues.get(log.issueId)?.projectKey ?? "?"),
+		(key) => key,
+	).map(([key, hours]) => ({
+		key,
+		name: projectName(key),
+		hours,
+		share: hours / totalHours,
+	}));
 
-	const busiestWeek = top(
+	const busiestWeek = ranked(
 		sumBy(worklogs, (log) => IsoWeek.fromIsoDate(log.date)),
 		String,
-	);
-	const busiestMonth = top(
+	)[0];
+	const busiestMonth = ranked(
 		sumBy(worklogs, (log) => IsoMonth.fromIsoDate(log.date)),
 		String,
-	);
-	const weekday = top(
-		sumBy(worklogs, (log) => String(IsoDate.weekday(log.date))),
-		String,
-	);
-	const daysOn = (isoWeekday: number) =>
-		new Set(
-			worklogs
-				.filter((log) => IsoDate.weekday(log.date) === isoWeekday)
-				.map((log) => log.date),
-		).size;
+	)[0];
+	const weekdays = [1, 2, 3, 4, 5, 6, 7].map((weekday) => {
+		const logs = worklogs.filter(
+			(log) => IsoDate.weekday(log.date) === weekday,
+		);
+		return {
+			hours: sum(logs.map((log) => log.hours)),
+			days: new Set(logs.map((log) => log.date)).size,
+		};
+	});
 
 	const status = new Map(raw.statuses.map((s) => [s.id, s.category]));
+	const canceled = new Set(
+		raw.statuses.filter((s) => s.name === "Canceled").map((s) => s.id),
+	);
 	const changes = raw.changelogs.toSorted((a, b) =>
 		a.created.localeCompare(b.created),
 	);
+	const myProjects = new Set(projects.map((project) => project.key));
 
 	return {
 		year,
 		totalHours,
 		daysLogged: new Set(worklogs.map((log) => log.date)).size,
-		topIssue: topIssueEntry && {
-			...ref(topIssueEntry[0]),
-			hours: topIssueEntry[1],
-		},
-		topProject: topProjectEntry && {
-			key: topProjectEntry[0],
-			name: projectName(topProjectEntry[0]),
-			hours: topProjectEntry[1],
-			share: topProjectEntry[1] / totalHours,
-		},
-		projectCount: byProject.size,
-		busiestWeek: busiestWeek && {
-			week: busiestWeek[0] as IsoWeek,
-			hours: busiestWeek[1],
-		},
-		busiestMonth: busiestMonth && {
-			month: busiestMonth[0] as IsoMonth,
-			hours: busiestMonth[1],
-		},
-		favouriteWeekday: weekday && {
-			weekday: Number(weekday[0]),
-			hours: weekday[1],
-		},
-		saturdays: daysOn(6),
-		sundays: daysOn(7),
+		topIssues,
+		projects,
+		busiestWeek: busiestWeek
+			? { week: busiestWeek[0] as IsoWeek, hours: busiestWeek[1] }
+			: null,
+		busiestMonth: busiestMonth
+			? { month: busiestMonth[0] as IsoMonth, hours: busiestMonth[1] }
+			: null,
+		weekdays,
 		latestStart: latestStart(worklogs, (id) => ref(id).key),
 		created: raw.createdCount,
 		assigned: raw.assignedCount,
-		...doneStats(changes, status, accountId, inYear, ref),
-		...commentStats(raw.issues, accountId, inYear),
+		...doneStats(raw.issues, changes, status, canceled, accountId, inYear, ref),
+		...commentStats(raw.issues, accountId, inYear, myProjects),
 		boomerang: boomerang(changes, status, inYear, ref),
 	};
 }
@@ -170,23 +190,14 @@ function sumBy<T extends { hours: number }>(
 export const compareKeys = (a: string, b: string) =>
 	a.localeCompare(b, "en", { numeric: true });
 
-/** The highest entry, ties going to the lowest sort key. Null when empty. */
-function top(
+/** Entries highest first, ties going to the lowest sort key. */
+function ranked(
 	totals: Map<string, number>,
 	sortKey: (id: string) => string,
-): [string, number] | null {
-	let best: [string, number] | null = null;
-	for (const entry of totals) {
-		if (
-			best === null ||
-			entry[1] > best[1] ||
-			(entry[1] === best[1] &&
-				compareKeys(sortKey(entry[0]), sortKey(best[0])) < 0)
-		) {
-			best = entry;
-		}
-	}
-	return best;
+): [string, number][] {
+	return [...totals].sort(
+		(a, b) => b[1] - a[1] || compareKeys(sortKey(a[0]), sortKey(b[0])),
+	);
 }
 
 const timeFormat = new Intl.DateTimeFormat("en-GB", {
@@ -235,39 +246,53 @@ function changesByIssue(changes: RawChange[]): Map<string, RawChange[]> {
 }
 
 /**
- * Done: issues the employee moved into a Done status in the year. Fastest:
- * among those, the shortest time from the issue first entering In Progress
- * to the employee's last move to Done in the year, round trips included.
+ * Done: issues assigned to the employee whose last status change was into
+ * Done, in the year, by anyone. Who drags the card differs between teams, so
+ * the assignee gets the credit. Teams can't delete issues, so they dismiss
+ * them into Done too: now into the Canceled status, before that with a
+ * resolution cause. Those were dismissed, not done. Fastest: among
+ * the done ones, the shortest time from the issue first entering In Progress
+ * to that move, round trips included.
  */
 function doneStats(
+	issues: RawIssue[],
 	changes: RawChange[],
 	status: Map<string, StatusCategory>,
+	canceled: Set<string>,
 	accountId: string,
 	inYear: (instant: string) => boolean,
 	ref: (issueId: string) => IssueRef,
-): Pick<WrappedStats, "doneCount" | "fastestDone"> {
+): Pick<WrappedStats, "doneCount" | "fastestDone" | "dismissedCount"> {
 	const isDone = (id: string) => status.get(id) === "done";
+	const mine = new Map(
+		issues
+			.filter((issue) => issue.assigneeAccountId === accountId)
+			.map((issue) => [issue.id, issue]),
+	);
 	let doneCount = 0;
 	let fastest: { issueId: string; milliseconds: number } | null = null;
+	let dismissedCount = 0;
 	for (const [issueId, history] of changesByIssue(changes)) {
-		const myDones = history.filter(
-			(c) =>
-				c.authorAccountId === accountId &&
-				isDone(c.toStatus) &&
-				!isDone(c.fromStatus) &&
-				inYear(c.created),
+		const issue = mine.get(issueId);
+		if (!issue) continue;
+		const finished = history.findLast(
+			(c) => isDone(c.toStatus) && !isDone(c.fromStatus),
 		);
-		const lastDone = myDones.at(-1);
-		if (!lastDone) continue;
+		const current = history.at(-1)?.toStatus ?? "";
+		if (!finished || !isDone(current) || !inYear(finished.created)) continue;
+		if (canceled.has(current) || issue.resolutionCause !== null) {
+			dismissedCount++;
+			continue;
+		}
 		doneCount++;
 		const firstInProgress = history.find(
 			(c) =>
 				status.get(c.toStatus) === "indeterminate" &&
-				c.created <= lastDone.created,
+				c.created <= finished.created,
 		);
 		if (!firstInProgress) continue;
 		const milliseconds =
-			new Date(lastDone.created).getTime() -
+			new Date(finished.created).getTime() -
 			new Date(firstInProgress.created).getTime();
 		if (
 			fastest === null ||
@@ -284,6 +309,7 @@ function doneStats(
 			...ref(fastest.issueId),
 			milliseconds: fastest.milliseconds,
 		},
+		dismissedCount,
 	};
 }
 
@@ -305,31 +331,62 @@ function boomerang(
 			reopened.set(change.issueId, (reopened.get(change.issueId) ?? 0) + 1);
 		}
 	}
-	const best = top(reopened, (id) => ref(id).key);
-	return best && { ...ref(best[0]), reopened: best[1] };
+	const best = ranked(reopened, (id) => ref(id).key)[0];
+	return best ? { ...ref(best[0]), reopened: best[1] } : null;
 }
 
 function commentStats(
 	issues: RawIssue[],
 	accountId: string,
 	inYear: (instant: string) => boolean,
-): Pick<WrappedStats, "commentsWritten" | "mostDiscussed"> {
-	let commentsWritten = 0;
-	const perIssue = new Map<string, number>();
-	for (const issue of issues) {
-		const comments = issue.comments.filter((c) => inYear(c.created));
-		commentsWritten += comments.filter(
-			(c) => c.authorAccountId === accountId,
-		).length;
-		if (comments.length > 0) perIssue.set(issue.key, comments.length);
+	myProjects: Set<string>,
+): Pick<WrappedStats, "commentsWritten" | "mostDiscussed" | "awayGame"> {
+	const commented = issues
+		.map((issue) => ({
+			issue,
+			mine: issue.comments.filter(
+				(c) => c.authorAccountId === accountId && inYear(c.created),
+			).length,
+		}))
+		.filter(({ mine }) => mine > 0);
+
+	const discussed = ranked(
+		new Map(commented.map(({ issue }) => [issue.key, issue.commentTotal])),
+		(key) => key,
+	)[0];
+	const discussedIssue =
+		discussed && issues.find((issue) => issue.key === discussed[0]);
+
+	const away = commented.filter(
+		({ issue }) => !myProjects.has(issue.projectKey),
+	);
+	const awayByProject = new Map<string, number>();
+	for (const { issue, mine } of away) {
+		awayByProject.set(
+			issue.projectKey,
+			(awayByProject.get(issue.projectKey) ?? 0) + mine,
+		);
 	}
-	const best = top(perIssue, (key) => key);
-	const issue = best && issues.find((i) => i.key === best[0]);
+
 	return {
-		commentsWritten,
+		commentsWritten: sum(commented.map(({ mine }) => mine)),
 		mostDiscussed:
-			best && issue
-				? { key: issue.key, summary: issue.summary, comments: best[1] }
+			discussed && discussedIssue
+				? {
+						key: discussedIssue.key,
+						summary: discussedIssue.summary,
+						comments: discussed[1],
+					}
 				: null,
+		awayGame: {
+			comments: sum(away.map(({ mine }) => mine)),
+			issues: away.length,
+			projects: ranked(awayByProject, (key) => key).map(([key, comments]) => ({
+				key,
+				name:
+					issues.find((issue) => issue.projectKey === key)?.projectName ?? key,
+				comments,
+			})),
+		},
 	};
 }

@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { IsoDate } from "../date-time/IsoWeek";
 import { loadAccountId } from "../data/jira/loadAccountId";
+import { jiraClient } from "../data/jira/jiraclient";
 import { isFakeBackend } from "../Utils/envUtils";
 import { getSafeStorage } from "../Utils/safeStorage";
 import { computeStats } from "./computeStats";
@@ -20,24 +21,28 @@ const useRawCache = import.meta.env.DEV && !isFakeBackend;
 
 export interface WrappedResult extends CachedStats {
 	accountId: string;
+	/** Set when viewing a colleague's year (dev only, `/wrapped?as=`). */
+	viewingAs?: string;
 }
 
 /**
  * The year's stats: from localStorage if computed before, otherwise loaded
  * from Jira once (no retries, no refetching, since every load spends the
- * shared quota) and saved.
+ * shared quota) and saved. In dev, `viewAs` (a name, email or account ID)
+ * loads a colleague's year instead, to see what real numbers look like.
  */
-export function useWrapped(year: number) {
+export function useWrapped(year: number, viewAs?: string) {
 	const [step, setStep] = useState<LoadStep | null>(null);
+	const colleague = import.meta.env.DEV ? viewAs : undefined;
 	const query = useQuery({
-		queryKey: ["wrapped", year],
+		queryKey: ["wrapped", year, colleague ?? null],
 		staleTime: Infinity,
 		gcTime: Infinity,
 		retry: false,
 		refetchOnWindowFocus: false,
 		// The error screen doesn't say what went wrong, so the console does.
 		queryFn: () =>
-			loadStats(year, setStep).catch((error: unknown) => {
+			loadStats(year, setStep, colleague).catch((error: unknown) => {
 				console.error("[wrapped] Couldn't make the year's stats", error);
 				throw error;
 			}),
@@ -48,11 +53,17 @@ export function useWrapped(year: number) {
 async function loadStats(
 	year: number,
 	setStep: (step: LoadStep) => void,
+	colleague: string | undefined,
 ): Promise<WrappedResult> {
-	const accountId = await loadAccountId();
+	const viewing = colleague ? await findColleague(colleague) : undefined;
+	const accountId = viewing?.accountId ?? (await loadAccountId());
+	const viewingAs = viewing?.displayName;
 	const storage = getSafeStorage();
 	const cached = loadCachedStats(storage, accountId, year);
-	if (cached) return { ...cached, accountId };
+	if (cached) {
+		logStats(viewingAs, cached);
+		return { ...cached, accountId, viewingAs };
+	}
 
 	const usage: QuotaUsage = { requests: 0, points: 0 };
 	let raw: WrappedRaw | undefined = useRawCache
@@ -62,7 +73,7 @@ async function loadStats(
 		console.info("[wrapped] Raw data from the dev cache: 0 Jira requests");
 	} else {
 		try {
-			raw = await loadWrappedData(year, accountId, usage, setStep);
+			raw = await loadWrappedData(year, accountId, usage, setStep, !viewing);
 		} finally {
 			console.info(
 				`[wrapped] Loading ${year} took ${usage.requests} Jira requests, about ${usage.points} points`,
@@ -76,5 +87,43 @@ async function loadStats(
 		usage,
 	};
 	saveCachedStats(storage, accountId, result);
-	return { ...result, accountId };
+	logStats(viewingAs, result);
+	return { ...result, accountId, viewingAs };
+}
+
+/** Dev only: the one Jira user matching a name, email or account ID. */
+async function findColleague(
+	query: string,
+): Promise<{ accountId: string; displayName: string }> {
+	const { response, data } = await jiraClient.GET("/rest/api/3/user/search", {
+		params: {
+			query: /^[\w-]+:[\w-]+$|^[0-9a-f]{24}$/.test(query)
+				? { accountId: query }
+				: { query },
+		},
+	});
+	if (!response.ok || !data) throw new Error("Failed to search Jira users");
+	const people = data.filter(
+		(user) => user.accountType === "atlassian" && user.accountId,
+	);
+	if (people.length !== 1) {
+		console.warn(
+			`[wrapped] "${query}" matches ${people.length} Jira users`,
+			people.map((user) => `${user.displayName} (${user.accountId})`),
+		);
+		throw new Error(`"${query}" doesn't match exactly one Jira user`);
+	}
+	return {
+		accountId: people[0].accountId as string,
+		displayName: people[0].displayName ?? query,
+	};
+}
+
+/** Dev only: the numbers behind a colleague's cards, to set copy thresholds by. */
+function logStats(viewingAs: string | undefined, result: CachedStats) {
+	if (!import.meta.env.DEV) return;
+	console.info(
+		`[wrapped] Stats for ${viewingAs ?? "you"}`,
+		JSON.stringify(result.stats),
+	);
 }

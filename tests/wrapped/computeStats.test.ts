@@ -15,13 +15,25 @@ const issue = (
 	id: string,
 	key: string,
 	comments: RawComment[] = [],
+	{
+		assignee = me,
+		commentTotal = comments.length,
+		resolutionCause = null,
+	}: {
+		assignee?: string | null;
+		commentTotal?: number;
+		resolutionCause?: string | null;
+	} = {},
 ): RawIssue => ({
 	id,
 	key,
 	summary: `Summary of ${key}`,
 	projectKey: key.split("-")[0],
 	projectName: `Project ${key.split("-")[0]}`,
+	assigneeAccountId: assignee,
+	resolutionCause,
 	comments,
+	commentTotal,
 });
 
 /** Started at `localTime` in Norway; winter time (UTC+1) unless `utcOffset` says otherwise. */
@@ -42,15 +54,17 @@ const worklog = (
 });
 
 const statuses: WrappedRaw["statuses"] = [
-	{ id: "1", category: "new" },
-	{ id: "3", category: "indeterminate" },
-	{ id: "4", category: "indeterminate" },
-	{ id: "10", category: "done" },
+	{ id: "1", name: "To Do", category: "new" },
+	{ id: "3", name: "In Progress", category: "indeterminate" },
+	{ id: "4", name: "In Review", category: "indeterminate" },
+	{ id: "10", name: "Done", category: "done" },
+	{ id: "12", name: "Canceled", category: "done" },
 ];
 const toDo = "1";
 const inProgress = "3";
 const inReview = "4";
 const done = "10";
+const canceled = "12";
 
 const change = (
 	issueId: string,
@@ -100,11 +114,9 @@ describe("worklogs", () => {
 			],
 		});
 		expect(result.totalHours).toBe(4);
-		expect(result.topIssue).toEqual({
-			key: "PASX-1",
-			summary: "Summary of PASX-1",
-			hours: 4,
-		});
+		expect(result.topIssues).toEqual([
+			{ key: "PASX-1", summary: "Summary of PASX-1", hours: 4, share: 1 },
+		]);
 		expect(result.daysLogged).toBe(1);
 	});
 
@@ -147,7 +159,7 @@ describe("worklogs", () => {
 		expect(result.busiestMonth).toEqual({ month: "2026-06", hours: 65 });
 	});
 
-	test("favourite weekday, weekend days and the latest start", () => {
+	test("hours and days per weekday, and the latest start", () => {
 		const result = stats({
 			worklogs: [
 				worklog("1", "2026-03-02", 7.5), // Monday
@@ -161,9 +173,15 @@ describe("worklogs", () => {
 				worklog("3", "2026-03-10", 0.5, { localTime: "01:30" }),
 			],
 		});
-		expect(result.favouriteWeekday).toEqual({ weekday: 1, hours: 7.5 });
-		expect(result.saturdays).toBe(2);
-		expect(result.sundays).toBe(1);
+		expect(result.weekdays).toEqual([
+			{ hours: 7.5, days: 1 },
+			{ hours: 6.5, days: 2 },
+			{ hours: 0, days: 0 },
+			{ hours: 0, days: 0 },
+			{ hours: 0, days: 0 },
+			{ hours: 3, days: 2 },
+			{ hours: 1, days: 1 },
+		]);
 		expect(result.latestStart).toEqual({
 			time: "01:30",
 			date: "2026-03-10",
@@ -171,7 +189,7 @@ describe("worklogs", () => {
 		});
 	});
 
-	test("ties on the top issue and project go to the lowest key", () => {
+	test("top issues and projects rank by hours, ties going to the lowest key", () => {
 		const result = stats({
 			worklogs: [
 				worklog("4", "2026-03-02", 5), // SO-4
@@ -179,15 +197,34 @@ describe("worklogs", () => {
 				worklog("3", "2026-03-03", 5), // PASP-3
 			],
 		});
-		expect(result.topIssue?.key).toBe("PASP-3");
-		// PASX has PASX-2's 5 hours, tied with PASP and SO
-		expect(result.topProject).toEqual({
-			key: "PASP",
-			name: "Project PASP",
-			hours: 5,
-			share: 1 / 3,
+		expect(result.topIssues.map((i) => i.key)).toEqual([
+			"PASP-3",
+			"PASX-2",
+			"SO-4",
+		]);
+		expect(result.projects).toEqual([
+			{ key: "PASP", name: "Project PASP", hours: 5, share: 1 / 3 },
+			{ key: "PASX", name: "Project PASX", hours: 5, share: 1 / 3 },
+			{ key: "SO", name: "Project SO", hours: 5, share: 1 / 3 },
+		]);
+	});
+
+	test("top issues stop at five", () => {
+		const result = stats({
+			issues: ["1", "2", "3", "4", "5", "6"].map((id) =>
+				issue(id, `PASX-${id}`),
+			),
+			worklogs: ["1", "2", "3", "4", "5", "6"].map((id) =>
+				worklog(id, "2026-03-02", Number(id)),
+			),
 		});
-		expect(result.projectCount).toBe(3);
+		expect(result.topIssues.map((i) => i.key)).toEqual([
+			"PASX-6",
+			"PASX-5",
+			"PASX-4",
+			"PASX-3",
+			"PASX-2",
+		]);
 	});
 
 	test("issue keys tie in natural order", () => {
@@ -195,14 +232,14 @@ describe("worklogs", () => {
 			issues: [issue("9", "PASX-9"), issue("10", "PASX-10")],
 			worklogs: [worklog("10", "2026-03-02", 2), worklog("9", "2026-03-02", 2)],
 		});
-		expect(result.topIssue?.key).toBe("PASX-9");
+		expect(result.topIssues[0].key).toBe("PASX-9");
 	});
 
 	test("an empty year has no highlights", () => {
 		const result = stats({});
 		expect(result.totalHours).toBe(0);
-		expect(result.topIssue).toBeNull();
-		expect(result.topProject).toBeNull();
+		expect(result.topIssues).toEqual([]);
+		expect(result.projects).toEqual([]);
 		expect(result.busiestWeek).toBeNull();
 		expect(result.latestStart).toBeNull();
 		expect(result.fastestDone).toBeNull();
@@ -237,38 +274,81 @@ describe("status changes", () => {
 
 	test("moving between two Done statuses is not a reopen", () => {
 		const result = stats({
-			statuses: [...statuses, { id: "11", category: "done" }],
+			statuses: [...statuses, { id: "11", name: "Closed", category: "done" }],
 			changelogs: [change("1", "2026-02-01T10:00Z", done, "11")],
 		});
 		expect(result.boomerang).toBeNull();
 		expect(result.doneCount).toBe(0);
 	});
 
-	test("done counts issues I moved to Done this year, once each", () => {
+	test("done counts my issues finished this year, whoever moved them", () => {
 		const result = stats({
+			issues: [
+				issue("1", "PASX-1"),
+				issue("2", "PASX-2"),
+				issue("3", "PASP-3"),
+				issue("4", "SO-4"),
+				issue("5", "SO-5", [], { assignee: colleague }),
+				issue("6", "SO-6"),
+			],
 			changelogs: [
+				// Done, reopened and done again: counts once
 				change("1", "2026-02-01T10:00Z", inProgress, done),
 				change("1", "2026-02-02T10:00Z", done, inProgress),
 				change("1", "2026-02-03T10:00Z", inProgress, done),
-				// Moved to Done by a colleague
+				// Moved to Done by a colleague at standup: still mine
 				change("2", "2026-02-01T10:00Z", inProgress, done, colleague),
-				// Moved to Done last year
+				// Finished last year
 				change("3", "2025-12-31T22:00Z", inProgress, done),
 				change("4", "2026-04-01T10:00Z", toDo, done),
+				// A colleague's issue, moved by me
+				change("5", "2026-04-01T10:00Z", inProgress, done),
+				// Done this year, but reopened since
+				change("6", "2026-04-01T10:00Z", inProgress, done),
+				change("6", "2026-05-01T10:00Z", done, toDo, colleague),
 			],
 		});
-		expect(result.doneCount).toBe(2);
+		expect(result.doneCount).toBe(3);
 	});
 
-	test("fastest done runs from first In Progress to my last Done, round trips included", () => {
+	test("an issue Canceled or with a resolution cause was dismissed, not done", () => {
+		const result = stats({
+			issues: [
+				issue("1", "PASX-1"),
+				issue("2", "PASX-2", [], { resolutionCause: "Won't Do" }),
+				issue("3", "PASP-3"),
+				issue("4", "SO-4", [], { resolutionCause: "Withdrawn" }),
+				issue("5", "SO-5", [], {
+					resolutionCause: "Won't Do",
+					assignee: colleague,
+				}),
+			],
+			changelogs: [
+				change("1", "2026-02-01T10:00Z", toDo, inProgress),
+				change("1", "2026-02-01T11:00Z", inProgress, done),
+				// Dismissed fast: not the fastest done
+				change("2", "2026-02-01T10:00Z", toDo, inProgress),
+				change("2", "2026-02-01T10:05Z", inProgress, done, colleague),
+				change("3", "2026-03-01T10:00Z", toDo, canceled),
+				change("4", "2026-03-01T10:00Z", toDo, done),
+				// A colleague's issue
+				change("5", "2026-03-01T10:00Z", toDo, done),
+			],
+		});
+		expect(result.doneCount).toBe(1);
+		expect(result.fastestDone?.key).toBe("PASX-1");
+		expect(result.dismissedCount).toBe(3);
+	});
+
+	test("fastest done runs from first In Progress to the last move to Done, round trips included", () => {
 		const result = stats({
 			changelogs: [
-				// PASX-1: in progress 1 Feb 10:00, done, reopened, done again 3 Feb 10:00: 48 hours
+				// PASX-1: in progress 1 Feb 09:00, done, reopened, done again 3 Feb 09:00: 48 hours
 				change("1", "2026-02-01T09:00Z", toDo, inProgress, colleague),
 				change("1", "2026-02-01T09:30Z", inProgress, inReview),
 				change("1", "2026-02-01T10:00Z", inReview, done),
 				change("1", "2026-02-02T10:00Z", done, inProgress, colleague),
-				change("1", "2026-02-03T09:00Z", inProgress, done),
+				change("1", "2026-02-03T09:00Z", inProgress, done, colleague),
 				// PASX-2: 3 days
 				change("2", "2026-03-01T09:00Z", toDo, inProgress),
 				change("2", "2026-03-04T09:00Z", inProgress, done),
@@ -296,20 +376,24 @@ describe("status changes", () => {
 });
 
 describe("comments", () => {
-	test("counts my comments this year, and the issue with the most comments this year", () => {
+	test("counts my comments this year; most discussed is the issue I commented on with the most comments ever", () => {
 		const result = stats({
 			issues: [
-				issue("1", "PASX-1", [
-					comment(me, "2026-03-01T10:00Z"),
-					comment(colleague, "2026-03-01T11:00Z"),
-					comment(me, "2025-11-01T10:00Z"),
-				]),
-				issue("2", "PASX-2", [
-					comment(colleague, "2026-03-01T10:00Z"),
-					comment(colleague, "2025-03-01T10:00Z"),
-					comment(colleague, "2025-03-02T10:00Z"),
-					comment(colleague, "2025-03-03T10:00Z"),
-				]),
+				issue(
+					"1",
+					"PASX-1",
+					[
+						comment(me, "2026-03-01T10:00Z"),
+						comment(colleague, "2026-03-01T11:00Z"),
+						comment(me, "2025-11-01T10:00Z"),
+					],
+					// More than the 20 Jira returns
+					{ commentTotal: 37 },
+				),
+				// Discussed more, but not by me
+				issue("2", "PASX-2", [comment(colleague, "2026-03-01T10:00Z")], {
+					commentTotal: 90,
+				}),
 				issue("3", "PASP-3", [comment(me, "2026-05-01T10:00Z")]),
 			],
 		});
@@ -317,7 +401,33 @@ describe("comments", () => {
 		expect(result.mostDiscussed).toEqual({
 			key: "PASX-1",
 			summary: "Summary of PASX-1",
-			comments: 2,
+			comments: 37,
+		});
+	});
+
+	test("the away game is my comments in projects I logged no hours in", () => {
+		const result = stats({
+			issues: [
+				issue("1", "PASX-1", [comment(me, "2026-03-01T10:00Z")]),
+				issue("2", "SD-2", [
+					comment(me, "2026-03-01T10:00Z"),
+					comment(me, "2026-03-02T10:00Z"),
+					comment(colleague, "2026-03-02T11:00Z"),
+				]),
+				issue("3", "SD-3", [comment(me, "2026-04-01T10:00Z")]),
+				issue("4", "INC-4", [comment(me, "2026-04-01T10:00Z")]),
+				// Last year's comment doesn't count
+				issue("5", "INC-5", [comment(me, "2025-04-01T10:00Z")]),
+			],
+			worklogs: [worklog("1", "2026-03-02", 4)],
+		});
+		expect(result.awayGame).toEqual({
+			comments: 4,
+			issues: 3,
+			projects: [
+				{ key: "SD", name: "Project SD", comments: 3 },
+				{ key: "INC", name: "Project INC", comments: 1 },
+			],
 		});
 	});
 });

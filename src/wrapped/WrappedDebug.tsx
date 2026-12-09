@@ -11,7 +11,8 @@ import styles from "./Wrapped.module.css";
 export const WrappedDebug: React.FC<{
 	usage: QuotaUsage | undefined;
 	accountId: string | undefined;
-}> = ({ usage, accountId }) => {
+	viewingAs: string | undefined;
+}> = ({ usage, accountId, viewingAs }) => {
 	const queryClient = useQueryClient();
 	const recompute = () => {
 		if (accountId) clearCachedStats(getSafeStorage(), accountId, wrappedYear);
@@ -20,6 +21,7 @@ export const WrappedDebug: React.FC<{
 
 	return (
 		<div className={styles.debug}>
+			{viewingAs && <span>Viser året til {viewingAs}</span>}
 			<span>
 				Siste lasting:{" "}
 				{usage ? `${usage.requests} kall, ca. ${usage.points} poeng` : "ukjent"}

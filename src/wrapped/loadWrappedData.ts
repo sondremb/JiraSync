@@ -24,14 +24,17 @@ export type LoadStep = (typeof loadSteps)[number];
 const concurrency = 4;
 
 /**
- * Fetches everything Jira Wrapped needs for `year`, raw. Counts requests and
- * estimated points into `usage`.
+ * Fetches everything Jira Wrapped needs for `year`, raw, for the account
+ * `accountId`. Counts requests and estimated points into `usage`. With
+ * `isCurrentUser` false (dev only, `/wrapped?as=`) it loads a colleague's
+ * year, as far as the signed-in user can see it.
  */
 export async function loadWrappedData(
 	year: number,
 	accountId: string,
 	usage: QuotaUsage,
 	onStep: (step: LoadStep) => void,
+	isCurrentUser = true,
 ): Promise<WrappedRaw> {
 	const middleware = quotaMiddleware(usage);
 	jiraClient.use(middleware);
@@ -39,24 +42,24 @@ export async function loadWrappedData(
 		const from = `${year}-01-01`;
 		const to = `${year}-12-31`;
 		const nextYear = `${year + 1}-01-01`;
+		const user = isCurrentUser ? "currentUser()" : `"${accountId}"`;
 
 		onStep("Finner sakene dine…");
 		const [workedIds, createdCount, assignedCount, statuses] =
 			await Promise.all([
-				loadWorkedIssueIds(IsoDate.parse(from), IsoDate.parse(to)),
+				loadWorkedIssueIds(IsoDate.parse(from), IsoDate.parse(to), user),
 				countIssues(
-					`reporter = currentUser() AND created >= "${from}" AND created < "${nextYear}"`,
+					`reporter = ${user} AND created >= "${from}" AND created < "${nextYear}"`,
 				),
-				countIssues(
-					`assignee WAS currentUser() DURING ("${from}", "${nextYear}")`,
-				),
+				countIssues(`assignee WAS ${user} DURING ("${from}", "${nextYear}")`),
 				loadStatuses(),
 			]);
 
 		onStep("Leser kommentarene dine…");
 		// Functions can't take functions as arguments, so updatedBy gets the account ID, not currentUser().
+		// The last clause finds issues finished in the year for the Done card, whoever moved them.
 		const issues = await searchIssues(
-			`(worklogAuthor = currentUser() AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issue in updatedBy("${accountId}", "${from}", "${to}")`,
+			`(worklogAuthor = ${user} AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issue in updatedBy("${accountId}", "${from}", "${to}") OR (assignee = ${user} AND statusCategory = Done AND updated >= "${from}")`,
 		);
 
 		onStep("Teller timene dine…");
@@ -115,7 +118,7 @@ async function loadStatuses(): Promise<RawStatus[]> {
 	return data.flatMap((status) => {
 		const category = status.statusCategory?.key;
 		return status.id && isCategory(category)
-			? [{ id: status.id, category }]
+			? [{ id: status.id, name: status.name ?? "", category }]
 			: [];
 	});
 }
@@ -123,11 +126,21 @@ async function loadStatuses(): Promise<RawStatus[]> {
 const isCategory = (key: unknown): key is StatusCategory =>
 	key === "new" || key === "indeterminate" || key === "done";
 
+/**
+ * "Resolution cause", a select list: how issues were dismissed before the
+ * Canceled status. Jira's own resolution is no use: some workflows set it on
+ * every move to Done.
+ */
+const resolutionCauseField = "customfield_10193";
+
 interface SearchFields {
 	summary?: string;
 	project?: { key?: string; name?: string };
+	assignee?: { accountId?: string } | null;
+	[resolutionCauseField]?: { value?: string } | null;
 	comment?: {
 		comments?: { author?: { accountId?: string }; created?: string }[];
+		total?: number;
 	};
 }
 
@@ -139,7 +152,13 @@ async function searchIssues(jql: string): Promise<RawIssue[]> {
 		const { response, data } = await jiraClient.POST("/rest/api/3/search/jql", {
 			body: {
 				jql,
-				fields: ["summary", "project", "comment"],
+				fields: [
+					"summary",
+					"project",
+					"assignee",
+					resolutionCauseField,
+					"comment",
+				],
 				maxResults: 100,
 				...(nextPageToken ? { nextPageToken } : {}),
 			},
@@ -155,6 +174,8 @@ async function searchIssues(jql: string): Promise<RawIssue[]> {
 				summary: fields.summary ?? "",
 				projectKey: fields.project?.key ?? issue.key.split("-")[0],
 				projectName: fields.project?.name ?? fields.project?.key ?? "",
+				assigneeAccountId: fields.assignee?.accountId ?? null,
+				resolutionCause: fields[resolutionCauseField]?.value ?? null,
 				comments: (fields.comment?.comments ?? []).flatMap((comment) =>
 					comment.author?.accountId && comment.created
 						? [
@@ -165,6 +186,8 @@ async function searchIssues(jql: string): Promise<RawIssue[]> {
 							]
 						: [],
 				),
+				commentTotal:
+					fields.comment?.total ?? fields.comment?.comments?.length ?? 0,
 			});
 		}
 		nextPageToken = data.isLast === true ? undefined : data.nextPageToken;

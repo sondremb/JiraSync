@@ -37,7 +37,10 @@ async function run<T>(
 	}
 }
 
-const key = (accountId: string, year: number) => `${accountId}:${year}`;
+/** Bump when `WrappedRaw` changes, so old entries are loaded again. */
+const rawCacheVersion = 4;
+const key = (accountId: string, year: number) =>
+	`v${rawCacheVersion}:${accountId}:${year}`;
 
 export async function readRawCache(
 	accountId: string,

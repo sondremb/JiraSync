@@ -6,7 +6,8 @@ import type { RawStatus } from "../raw";
  * to three weeks before today, so the recent weeks the front page shows keep
  * their own fixtures. Generated from a fixed seed, so every run is the same.
  * It has a 50-hour week, a few Saturdays and a Sunday, a late-night start,
- * a boomerang issue, a 12-minute fix, and plenty of comments.
+ * a boomerang issue, a 12-minute fix, plenty of comments, service desk
+ * issues with comments but no hours, and two dismissed issues.
  */
 
 export interface FakeYearIssue {
@@ -16,6 +17,8 @@ export interface FakeYearIssue {
 	projectName: string;
 	components: number[];
 	summary: string;
+	assigneeAccountId: string | null;
+	resolutionCause: string | null;
 }
 
 export interface FakeYearWorklog {
@@ -61,18 +64,26 @@ export const emptyFakeYear: FakeYear = {
 	assignedCount: 0,
 };
 
-const status = { toDo: "1", inProgress: "3", inReview: "10001", done: "10002" };
+const status = {
+	toDo: "1",
+	inProgress: "3",
+	inReview: "10001",
+	done: "10002",
+	canceled: "10039",
+};
 const statuses: FakeYear["statuses"] = [
 	{ id: status.toDo, name: "To Do", category: "new" },
 	{ id: status.inProgress, name: "In Progress", category: "indeterminate" },
 	{ id: status.inReview, name: "In Review", category: "indeterminate" },
 	{ id: status.done, name: "Done", category: "done" },
+	{ id: status.canceled, name: "Canceled", category: "done" },
 ];
 
 const projectNames: Record<string, string> = {
 	PASX: "PAS eksamen",
 	PASP: "PAS prøver",
 	SO: "Systemoppfølging",
+	SD: "Servicedesk",
 };
 
 const issueSpecs: [key: string, summary: string, weight: number][] = [
@@ -86,7 +97,34 @@ const issueSpecs: [key: string, summary: string, weight: number][] = [
 	["PASP-40", "Oppgradere avhengigheter", 3],
 	["SO-6", "Ukentlig driftsmøte", 6],
 	["SO-9", "Overvåking og varsling", 4],
+	// No hours: only comments, for the away game card.
+	["SD-412", "Får ikke logget inn i prøveadministrasjonen", 0],
+	["SD-430", "Elever får feilmelding ved innlevering", 0],
+	["SD-455", "Tilgang for ny skole", 0],
+	// Dismissed.
+	["PASX-120", "PDF-eksport av resultater", 0],
+	["PASP-27", "Egen side for prøvehistorikk", 0],
 ];
+
+/** Dismissed the old way: in Done, with a resolution cause. */
+const resolutionCauses: Record<string, string> = {
+	"PASX-120": "Won't Do",
+};
+
+/** Assigned to the employee: the issues they finish. The rest are unassigned or a colleague's. */
+const myIssues = new Set([
+	"PASX-142",
+	"PASX-155",
+	"PASX-160",
+	"PASX-171",
+	"PASX-93",
+	"PASP-14",
+	"PASP-31",
+	"PASP-40",
+	"SO-9",
+	"PASX-120",
+	"PASP-27",
+]);
 
 /** Small, seeded PRNG (mulberry32), so the fake year never changes between runs. */
 function random(seed: number) {
@@ -127,6 +165,12 @@ export function createFakeYear({
 			projectName: projectNames[projectKey],
 			components: [],
 			summary,
+			assigneeAccountId: myIssues.has(key)
+				? accountId
+				: key.startsWith("SD-")
+					? colleagueId
+					: null,
+			resolutionCause: resolutionCauses[key] ?? null,
 		};
 	});
 	const byKey = (key: string) => issues.find((issue) => issue.key === key)!;
@@ -226,16 +270,22 @@ export function createFakeYear({
 			from,
 			to,
 		});
-	const lifecycle = (key: string, start: number, end: number) => {
+	const lifecycle = (
+		key: string,
+		start: number,
+		end: number,
+		finisher = accountId,
+	) => {
 		move(key, at(start), status.toDo, status.inProgress);
 		move(key, at((start + end) / 2), status.inProgress, status.inReview);
-		move(key, at(end, 14), status.inReview, status.done);
+		move(key, at(end, 14), status.inReview, status.done, finisher);
 	};
 	lifecycle("PASX-142", 0.05, 0.6);
 	lifecycle("PASX-155", 0.3, 0.45);
 	lifecycle("PASX-160", 0.5, 0.8);
 	lifecycle("PASP-14", 0.1, 0.35);
-	lifecycle("PASP-31", 0.55, 0.7);
+	// Moved to Done at standup by a colleague: still the employee's, as assignee.
+	lifecycle("PASP-31", 0.55, 0.7, colleagueId);
 	lifecycle("PASP-40", 0.2, 0.22);
 	lifecycle("SO-9", 0.65, 0.9);
 	// The fastest: in progress to done in 12 minutes.
@@ -260,6 +310,11 @@ export function createFakeYear({
 		);
 	}
 	move("PASX-93", at(0.8, 15), status.inProgress, status.done);
+	// Dismissed: to Done with a resolution cause after some work, and
+	// straight to Canceled.
+	move("PASX-120", at(0.2), status.toDo, status.inProgress);
+	move("PASX-120", at(0.27), status.inProgress, status.done, colleagueId);
+	move("PASP-27", at(0.5), status.toDo, status.canceled);
 
 	// Comments: PASX-155 is the most discussed.
 	const comments: FakeYearComment[] = [];
@@ -270,6 +325,9 @@ export function createFakeYear({
 		["PASP-14", 3, 2],
 		["PASX-160", 2, 3],
 		["SO-9", 1, 1],
+		["SD-412", 4, 6],
+		["SD-430", 2, 3],
+		["SD-455", 1, 1],
 	];
 	for (const [key, mine, theirs] of commentCounts) {
 		for (let i = 0; i < mine + theirs; i++) {

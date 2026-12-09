@@ -65,32 +65,42 @@ export function wrappedFakeHandlers(
 					.map((log) => log.issueId),
 			);
 			const updated = new Set(year.issues.map((issue) => issue.id));
+			const yearIssue = (id: number) =>
+				year.issues.find((issue) => issue.id === id);
 			const issues = store
 				.issues()
 				.filter((issue) => worked.has(issue.id) || updated.has(issue.id));
 			return HttpResponse.json({
 				isLast: true,
-				issues: issues.map((issue) => ({
-					id: String(issue.id),
-					key: issue.key,
-					fields: {
-						summary: issue.summary,
-						project: {
-							key: issue.projectKey,
-							name: projectName(issue.projectKey),
-						},
-						comment: {
-							// Like Jira: at most the first 20.
-							comments: year.comments
-								.filter((c) => c.issueId === issue.id)
-								.slice(0, 20)
-								.map((c) => ({
+				issues: issues.map((issue) => {
+					const extra = yearIssue(issue.id);
+					const comments = year.comments.filter((c) => c.issueId === issue.id);
+					return {
+						id: String(issue.id),
+						key: issue.key,
+						fields: {
+							summary: issue.summary,
+							project: {
+								key: issue.projectKey,
+								name: extra?.projectName ?? projectName(issue.projectKey),
+							},
+							assignee: extra?.assigneeAccountId
+								? { accountId: extra.assigneeAccountId }
+								: null,
+							customfield_10193: extra?.resolutionCause
+								? { value: extra.resolutionCause }
+								: null,
+							comment: {
+								total: comments.length,
+								// Like Jira: at most the first 20.
+								comments: comments.slice(0, 20).map((c) => ({
 									author: { accountId: c.authorAccountId },
 									created: c.created.toISOString(),
 								})),
+							},
 						},
-					},
-				})),
+					};
+				}),
 			});
 		}),
 

@@ -1,8 +1,13 @@
 import React, { useEffect, useRef } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { config } from "../Utils/envUtils";
 import { classNames } from "../Utils/classNames";
-import { wrappedCards, type WrappedCard, type CardTheme } from "./cards";
+import {
+	wrappedCards,
+	type CardTheme,
+	type CardVisual,
+	type WrappedCard,
+} from "./cards";
 import { JiraRateLimitedError } from "./quota";
 import { useWrapped } from "./useWrapped";
 import { WrappedDebug } from "./WrappedDebug";
@@ -11,7 +16,8 @@ import { wrappedYear } from "./year";
 import styles from "./Wrapped.module.css";
 
 export const WrappedPage: React.FC = () => {
-	const { data, error, step } = useWrapped(wrappedYear);
+	const { as: viewAs } = useSearch({ from: "/wrapped" });
+	const { data, error, step } = useWrapped(wrappedYear, viewAs);
 	const scroller = useRef<HTMLDivElement>(null);
 	const cards = data ? wrappedCards(data.stats, data.generatedOn) : null;
 
@@ -51,7 +57,11 @@ export const WrappedPage: React.FC = () => {
 				</StatusCard>
 			)}
 			{config.debug && (
-				<WrappedDebug usage={data?.usage} accountId={data?.accountId} />
+				<WrappedDebug
+					usage={data?.usage}
+					accountId={data?.accountId}
+					viewingAs={data?.viewingAs}
+				/>
 			)}
 		</div>
 	);
@@ -115,6 +125,7 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 					{card.caption && (
 						<p className={styles.card__caption}>{card.caption}</p>
 					)}
+					{card.visual && <Visual visual={card.visual} />}
 					{card.lines.length > 0 && (
 						<ul className={styles.card__lines}>
 							{card.lines.map((line) => (
@@ -125,6 +136,7 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 				</>
 			) : (
 				<>
+					<p className={styles.card__kicker}>{card.kicker}</p>
 					<h2 className={styles.outro__title}>{card.title}</h2>
 					<dl className={styles.outro__facts}>
 						{card.facts.map((fact) => (
@@ -137,6 +149,9 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 							>
 								<dt className={styles.outro__label}>{fact.label}</dt>
 								<dd className={styles.outro__value}>{fact.value}</dd>
+								{fact.detail && (
+									<dd className={styles.outro__detail}>{fact.detail}</dd>
+								)}
 							</div>
 						))}
 					</dl>
@@ -149,3 +164,62 @@ const Card: React.FC<{ card: WrappedCard; index: number; count: number }> = ({
 		</span>
 	</section>
 );
+
+const Visual: React.FC<{ visual: CardVisual }> = ({ visual }) => {
+	switch (visual.kind) {
+		case "bars":
+			return (
+				<div className={styles.bars} role="img" aria-label={barsLabel(visual)}>
+					{visual.bars.map((bar) => (
+						<div
+							key={bar.label}
+							className={classNames(
+								styles.bars__bar,
+								bar.highlight && styles["bars__bar--highlight"],
+							)}
+						>
+							<span className={styles.bars__value}>{bar.text}</span>
+							<span
+								className={styles.bars__fill}
+								style={{ blockSize: `${Math.max(bar.height, 0.02) * 100}%` }}
+							/>
+							<span className={styles.bars__label}>{bar.label}</span>
+						</div>
+					))}
+				</div>
+			);
+		case "list":
+			return (
+				<ol className={styles.list}>
+					{visual.rows.map((row) => (
+						<li key={row.key} className={styles.list__row}>
+							{row.rank && (
+								<span className={styles.list__rank}>{row.rank}</span>
+							)}
+							<span className={styles.list__name}>
+								<span className={styles.list__key}>{row.key}</span>
+								{row.detail && (
+									<span className={styles.list__detail}>{row.detail}</span>
+								)}
+							</span>
+							<span className={styles.list__value}>{row.value}</span>
+						</li>
+					))}
+				</ol>
+			);
+		case "facts":
+			return (
+				<dl className={styles.outro__facts}>
+					{visual.facts.map((fact) => (
+						<div key={fact.label} className={styles.outro__fact}>
+							<dt className={styles.outro__label}>{fact.label}</dt>
+							<dd className={styles.outro__value}>{fact.value}</dd>
+						</div>
+					))}
+				</dl>
+			);
+	}
+};
+
+const barsLabel = (visual: Extract<CardVisual, { kind: "bars" }>) =>
+	visual.bars.map((bar) => `${bar.label}: ${bar.text || "0"} timer`).join(", ");
