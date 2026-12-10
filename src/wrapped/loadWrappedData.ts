@@ -1,5 +1,5 @@
 import { IsoDate } from "../date-time/IsoWeek";
-import { jiraClient } from "../data/jira/jiraclient";
+import { createJiraClient, type JiraClient } from "../data/jira/jiraclient";
 import { loadWorkedIssueIds } from "../data/jira/loadWorkedIssueIds";
 import type {
 	RawChange,
@@ -9,7 +9,7 @@ import type {
 	StatusCategory,
 	WrappedRaw,
 } from "./raw";
-import { quotaMiddleware, type QuotaUsage } from "./quota";
+import { quotaFetch, type QuotaUsage } from "./quota";
 
 /** The loading screen's messages, in the order the load reaches them. */
 export const loadSteps = [
@@ -36,8 +36,10 @@ export async function loadWrappedData(
 	onStep: (step: LoadStep) => void,
 	isCurrentUser = true,
 ): Promise<WrappedRaw> {
-	const middleware = quotaMiddleware(usage);
-	jiraClient.use(middleware);
+	// Its own client, so the quota counting and 429 handling see only this
+	// load's requests. Aborting stops its requests once the load has failed.
+	const stop = new AbortController();
+	const client = createJiraClient(quotaFetch(usage, stop.signal));
 	try {
 		const from = `${year}-01-01`;
 		const to = `${year}-12-31`;
@@ -47,30 +49,43 @@ export async function loadWrappedData(
 		onStep("Finner sakene dine…");
 		const [workedIds, createdCount, assignedCount, statuses] =
 			await Promise.all([
-				loadWorkedIssueIds(IsoDate.parse(from), IsoDate.parse(to), user),
+				loadWorkedIssueIds(
+					IsoDate.parse(from),
+					IsoDate.parse(to),
+					user,
+					client,
+				),
 				countIssues(
+					client,
 					`reporter = ${user} AND created >= "${from}" AND created < "${nextYear}"`,
 				),
-				countIssues(`assignee WAS ${user} DURING ("${from}", "${nextYear}")`),
-				loadStatuses(),
+				countIssues(
+					client,
+					`assignee WAS ${user} DURING ("${from}", "${nextYear}")`,
+				),
+				loadStatuses(client),
 			]);
 
 		onStep("Leser kommentarene dine…");
 		// Functions can't take functions as arguments, so updatedBy gets the account ID, not currentUser().
 		// The last clause finds issues finished in the year for the Done card, whoever moved them.
 		const issues = await searchIssues(
+			client,
 			`(worklogAuthor = ${user} AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issue in updatedBy("${accountId}", "${from}", "${to}") OR (assignee = ${user} AND statusCategory = Done AND updated >= "${from}")`,
 		);
 
 		onStep("Teller timene dine…");
 		const worklogs = (
 			await mapPooled(workedIds.map(String), (id) =>
-				loadWorklogs(id, from, nextYear),
+				loadWorklogs(client, id, from, nextYear),
 			)
 		).flat();
 
 		onStep("Følger sakene dine fra To Do til Done…");
-		const changelogs = await loadChangelogs(issues.map((issue) => issue.id));
+		const changelogs = await loadChangelogs(
+			client,
+			issues.map((issue) => issue.id),
+		);
 
 		return {
 			year,
@@ -82,7 +97,7 @@ export async function loadWrappedData(
 			assignedCount,
 		};
 	} finally {
-		jiraClient.eject(middleware);
+		stop.abort();
 	}
 }
 
@@ -102,8 +117,8 @@ export function toInstant(jiraTime: string | number): string {
 	return date.toISOString();
 }
 
-async function countIssues(jql: string): Promise<number> {
-	const { response, data } = await jiraClient.POST(
+async function countIssues(client: JiraClient, jql: string): Promise<number> {
+	const { response, data } = await client.POST(
 		"/rest/api/3/search/approximate-count",
 		{ body: { jql } },
 	);
@@ -112,8 +127,8 @@ async function countIssues(jql: string): Promise<number> {
 	return data.count;
 }
 
-async function loadStatuses(): Promise<RawStatus[]> {
-	const { response, data } = await jiraClient.GET("/rest/api/3/status");
+async function loadStatuses(client: JiraClient): Promise<RawStatus[]> {
+	const { response, data } = await client.GET("/rest/api/3/status");
 	if (!response.ok || !data) throw new Error("Failed to load Jira statuses");
 	return data.flatMap((status) => {
 		const category = status.statusCategory?.key;
@@ -144,12 +159,15 @@ interface SearchFields {
 	};
 }
 
-async function searchIssues(jql: string): Promise<RawIssue[]> {
+async function searchIssues(
+	client: JiraClient,
+	jql: string,
+): Promise<RawIssue[]> {
 	const issues: RawIssue[] = [];
 	const seenTokens = new Set<string>();
 	let nextPageToken: string | undefined;
 	do {
-		const { response, data } = await jiraClient.POST("/rest/api/3/search/jql", {
+		const { response, data } = await client.POST("/rest/api/3/search/jql", {
 			body: {
 				jql,
 				fields: [
@@ -200,6 +218,7 @@ async function searchIssues(jql: string): Promise<RawIssue[]> {
 
 /** Worklogs by anyone that started in the year, in Norway. */
 async function loadWorklogs(
+	client: JiraClient,
 	issueId: string,
 	from: string,
 	nextYear: string,
@@ -214,7 +233,7 @@ async function loadWorklogs(
 	const worklogs: RawWorklog[] = [];
 	let startAt = 0;
 	for (;;) {
-		const { response, data } = await jiraClient.GET(
+		const { response, data } = await client.GET(
 			"/rest/api/3/issue/{issueIdOrKey}/worklog",
 			{
 				params: {
@@ -249,13 +268,17 @@ async function loadWorklogs(
 /** Jira's limit on issues per bulk changelog request. */
 const changelogBatchSize = 1000;
 
-async function loadChangelogs(issueIds: string[]): Promise<RawChange[]> {
+async function loadChangelogs(
+	client: JiraClient,
+	issueIds: string[],
+): Promise<RawChange[]> {
 	const changes: RawChange[] = [];
 	for (let i = 0; i < issueIds.length; i += changelogBatchSize) {
 		const batch = issueIds.slice(i, i + changelogBatchSize);
+		const seenTokens = new Set<string>();
 		let nextPageToken: string | undefined;
 		do {
-			const { response, data } = await jiraClient.POST(
+			const { response, data } = await client.POST(
 				"/rest/api/3/changelog/bulkfetch",
 				{
 					body: {
@@ -290,22 +313,34 @@ async function loadChangelogs(issueIds: string[]): Promise<RawChange[]> {
 				}
 			}
 			nextPageToken = data.nextPageToken ?? undefined;
+			if (nextPageToken && seenTokens.has(nextPageToken))
+				throw new Error("Repeated Jira changelog page");
+			if (nextPageToken) seenTokens.add(nextPageToken);
 		} while (nextPageToken);
 	}
 	return changes;
 }
 
-/** `map` with at most `concurrency` calls in flight, results in input order. */
-async function mapPooled<T, R>(
+/**
+ * `map` with at most `concurrency` calls in flight, results in input order.
+ * After a call fails, no new calls start.
+ */
+export async function mapPooled<T, R>(
 	items: T[],
 	fn: (item: T) => Promise<R>,
 ): Promise<R[]> {
 	const results: R[] = [];
 	let next = 0;
+	let failed = false;
 	const worker = async () => {
-		while (next < items.length) {
+		while (!failed && next < items.length) {
 			const index = next++;
-			results[index] = await fn(items[index]);
+			try {
+				results[index] = await fn(items[index]);
+			} catch (error) {
+				failed = true;
+				throw error;
+			}
 		}
 	};
 	await Promise.all(

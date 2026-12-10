@@ -1,16 +1,11 @@
-import { describe, expect, test } from "vitest";
-import { countObjectsIn, retryAfterSeconds } from "../../src/wrapped/quota";
-import { toInstant } from "../../src/wrapped/loadWrappedData";
-
-describe("retryAfterSeconds", () => {
-	test("reads seconds or an HTTP date, and defaults to a short pause", () => {
-		expect(retryAfterSeconds("12")).toBe(12);
-		const now = Date.parse("2026-12-08T10:00:00Z");
-		expect(retryAfterSeconds("Tue, 08 Dec 2026 10:00:30 GMT", now)).toBe(30);
-		expect(retryAfterSeconds(null)).toBe(5);
-		expect(retryAfterSeconds("soon")).toBe(5);
-	});
-});
+import { describe, expect, test, vi } from "vitest";
+import {
+	countObjectsIn,
+	JiraRateLimitedError,
+	quotaFetch,
+	type QuotaUsage,
+} from "../../src/wrapped/quota";
+import { mapPooled, toInstant } from "../../src/wrapped/loadWrappedData";
 
 describe("countObjectsIn", () => {
 	test("counts issues and their comments, not the comments' text", () => {
@@ -48,5 +43,69 @@ describe("toInstant", () => {
 		expect(toInstant(Date.parse("2026-03-02T09:15:30Z"))).toBe(
 			"2026-03-02T09:15:30.000Z",
 		);
+	});
+});
+
+const request = () => new Request("https://jira.example/rest/api/3/status");
+const reply = (status: number, headers: Record<string, string> = {}) =>
+	new Response(status === 200 ? "[]" : null, { status, headers });
+
+describe("quotaFetch", () => {
+	const setup = (...responses: Response[]) => {
+		const usage: QuotaUsage = { requests: 0, points: 0 };
+		const stop = new AbortController();
+		const send = vi.fn<(request: Request) => Promise<Response>>();
+		for (const response of responses) send.mockResolvedValueOnce(response);
+		return { usage, stop, send, fetch: quotaFetch(usage, stop.signal, send) };
+	};
+
+	test("counts every response, and retries a short 429", async () => {
+		const { usage, send, fetch } = setup(
+			reply(429, {
+				"Retry-After": "0",
+				"RateLimit-Reason": "jira-burst-based",
+			}),
+			reply(200),
+		);
+		expect((await fetch(request())).status).toBe(200);
+		expect(send).toHaveBeenCalledTimes(2);
+		expect(usage.requests).toBe(2);
+	});
+
+	test("gives up at once when the quota is spent", async () => {
+		const { send, fetch } = setup(
+			reply(429, {
+				"Retry-After": "0",
+				"RateLimit-Reason": "jira-quota-global-based",
+			}),
+		);
+		await expect(fetch(request())).rejects.toBeInstanceOf(JiraRateLimitedError);
+		expect(send).toHaveBeenCalledTimes(1);
+	});
+
+	test("stops the load when Jira says the quota is nearly spent", async () => {
+		const { fetch } = setup(reply(200, { "X-RateLimit-NearLimit": "true" }));
+		await expect(fetch(request())).rejects.toBeInstanceOf(JiraRateLimitedError);
+	});
+
+	test("sends nothing once the load is aborted", async () => {
+		const { stop, send, fetch } = setup(reply(200));
+		stop.abort();
+		await expect(fetch(request())).rejects.toThrow();
+		expect(send).not.toHaveBeenCalled();
+	});
+});
+
+describe("mapPooled", () => {
+	test("starts no new calls after one fails", async () => {
+		const fn = vi.fn(async (item: number) => {
+			if (item === 0) throw new Error("boom");
+			await new Promise((resolve) => setTimeout(resolve, 1));
+			return item;
+		});
+		const items = Array.from({ length: 20 }, (_, index) => index);
+		await expect(mapPooled(items, fn)).rejects.toThrow("boom");
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(fn.mock.calls.length).toBeLessThan(items.length);
 	});
 });

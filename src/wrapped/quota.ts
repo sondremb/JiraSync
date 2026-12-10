@@ -1,4 +1,9 @@
-import type { Middleware } from "openapi-fetch";
+import {
+	jiraQuota,
+	observedFetch,
+	quotaResetIfNearLimit,
+	retryAfterSeconds,
+} from "../data/jira/rateLimit";
 
 /**
  * Jira's points for one load, estimated the way Atlassian counts them for
@@ -10,7 +15,7 @@ export interface QuotaUsage {
 	points: number;
 }
 
-/** Jira answered 429 and asked for a longer pause than we wait for. */
+/** Jira's shared quota is nearly spent, or Jira asked for a longer pause than we wait for. */
 export class JiraRateLimitedError extends Error {
 	constructor() {
 		super("Jira rate limit reached");
@@ -23,44 +28,36 @@ const maxRetryAfterSeconds = 20;
 const maxRetries = 3;
 
 /**
- * Middleware for the Jira client during one load: counts requests and
- * estimated points into `usage`, and on 429 waits out `Retry-After` and
- * retries, or throws `JiraRateLimitedError` when the pause is too long.
+ * `fetch` for one load's Jira client. Before each request it stops if the
+ * load was aborted or the shared quota is nearly spent. It counts every
+ * response into `usage`. On a 429 it throws `JiraRateLimitedError` when the
+ * quota is spent or the pause is too long, and otherwise waits out
+ * `Retry-After` and retries.
  */
-export function quotaMiddleware(usage: QuotaUsage): Middleware {
-	const copies = new WeakMap<Request, Request>();
-	return {
-		onRequest({ request }) {
-			copies.set(request, request.clone());
-			return request;
-		},
-		async onResponse({ request, response }) {
-			let current = response;
-			for (let attempt = 0; ; attempt++) {
-				usage.requests++;
-				usage.points += 1 + (await countObjects(current));
-				if (current.status !== 429) return current;
-				const wait = retryAfterSeconds(current.headers.get("Retry-After"));
-				const copy = copies.get(request);
-				if (attempt >= maxRetries || wait > maxRetryAfterSeconds || !copy)
-					throw new JiraRateLimitedError();
-				await new Promise((resolve) => setTimeout(resolve, wait * 1000));
-				current = await fetch(copy.clone());
-			}
-		},
+export function quotaFetch(
+	usage: QuotaUsage,
+	signal: AbortSignal,
+	send: (request: Request) => Promise<Response> = observedFetch,
+): (request: Request) => Promise<Response> {
+	return async (request) => {
+		let current = request;
+		for (let attempt = 0; ; attempt++) {
+			signal.throwIfAborted();
+			if (jiraQuota.isNearLimit()) throw new JiraRateLimitedError();
+			const spare = current.clone();
+			const response = await send(current);
+			usage.requests++;
+			usage.points += 1 + (await countObjects(response));
+			if (quotaResetIfNearLimit(response, Date.now()) !== null)
+				throw new JiraRateLimitedError();
+			if (response.status !== 429) return response;
+			const wait = retryAfterSeconds(response.headers.get("Retry-After"));
+			if (attempt >= maxRetries || wait > maxRetryAfterSeconds)
+				throw new JiraRateLimitedError();
+			await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+			current = spare;
+		}
 	};
-}
-
-/** `Retry-After` in seconds, from a number or an HTTP date. Missing means a short pause. */
-export function retryAfterSeconds(
-	header: string | null,
-	now = Date.now(),
-): number {
-	if (header === null) return 5;
-	const seconds = Number(header);
-	if (Number.isFinite(seconds)) return Math.max(0, seconds);
-	const date = Date.parse(header);
-	return Number.isNaN(date) ? 5 : Math.max(0, (date - now) / 1000);
 }
 
 /** The objects in the JSON body Atlassian would count: issues, worklogs, comments, changelogs… */

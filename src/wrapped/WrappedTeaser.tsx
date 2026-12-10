@@ -2,13 +2,18 @@ import React, { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { jiraAuthenticationContext } from "../login/jira/authContext";
+import { useJiraQuota } from "../data/jira/rateLimit";
 import { classNames } from "../Utils/classNames";
 import { getSafeStorage } from "../Utils/safeStorage";
 import { isTeaserDismissed, dismissTeaser } from "./teaser";
 import { wrappedYear } from "./year";
 import styles from "./Wrapped.module.css";
 
-/** The front page's invitation to `/wrapped`, while logged in to Jira and until dismissed. */
+/**
+ * The front page's invitation to `/wrapped`, while logged in to Jira and until
+ * dismissed. Hidden until the front page's own Jira requests show the shared
+ * quota isn't nearly spent, so Wrapped doesn't crowd out syncing hours.
+ */
 export const WrappedTeaser: React.FC = () => {
 	const [dismissed, setDismissed] = useState(() =>
 		isTeaserDismissed(getSafeStorage(), wrappedYear),
@@ -18,7 +23,9 @@ export const WrappedTeaser: React.FC = () => {
 		queryFn: () => jiraAuthenticationContext.getAccessToken(),
 		enabled: !dismissed,
 	});
-	if (dismissed || auth?.kind !== "authenticated") return null;
+	const quota = useJiraQuota();
+	if (dismissed || auth?.kind !== "authenticated" || quota.kind !== "ok")
+		return null;
 
 	return (
 		<aside

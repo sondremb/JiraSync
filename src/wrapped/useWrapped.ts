@@ -7,7 +7,8 @@ import { isFakeBackend } from "../Utils/envUtils";
 import { getSafeStorage } from "../Utils/safeStorage";
 import { computeStats } from "./computeStats";
 import { loadWrappedData, type LoadStep } from "./loadWrappedData";
-import type { QuotaUsage } from "./quota";
+import { JiraRateLimitedError, type QuotaUsage } from "./quota";
+import { jiraQuota } from "../data/jira/rateLimit";
 import type { WrappedRaw } from "./raw";
 import { readRawCache, writeRawCache } from "./rawCache";
 import {
@@ -76,6 +77,8 @@ async function loadStats(
 	if (raw) {
 		console.info("[wrapped] Raw data from the dev cache: 0 Jira requests");
 	} else {
+		// The account lookup above told us how much of the shared quota is left.
+		if (jiraQuota.isNearLimit()) throw new JiraRateLimitedError();
 		try {
 			raw = await loadWrappedData(year, accountId, usage, setStep, !viewing);
 		} finally {
