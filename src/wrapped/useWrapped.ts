@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useSyncExternalStore } from "react";
 import { IsoDate } from "../date-time/IsoWeek";
 import { loadAccountId } from "../data/jira/loadAccountId";
 import { jiraClient } from "../data/jira/jiraclient";
 import { isFakeBackend } from "../Utils/envUtils";
 import { getSafeStorage } from "../Utils/safeStorage";
 import { computeStats } from "./computeStats";
+import { loadProgress } from "./loadProgress";
 import { loadWrappedData, type LoadStep } from "./loadWrappedData";
 import { JiraRateLimitedError, type QuotaUsage } from "./quota";
 import { jiraQuota } from "../data/jira/rateLimit";
@@ -33,27 +34,33 @@ export interface WrappedResult extends CachedStats {
  * loads a colleague's year instead, to see what real numbers look like.
  */
 export function useWrapped(year: number, viewAs?: string) {
-	const [step, setStep] = useState<LoadStep | null>(null);
 	const colleague = import.meta.env.DEV ? viewAs : undefined;
+	const queryKey = ["wrapped", year, colleague ?? null];
+	const load = JSON.stringify(queryKey);
+	const step = useSyncExternalStore(loadProgress.subscribe, () =>
+		loadProgress.get(load),
+	);
 	const query = useQuery({
-		queryKey: ["wrapped", year, colleague ?? null],
+		queryKey,
 		staleTime: Infinity,
 		gcTime: Infinity,
 		retry: false,
 		refetchOnWindowFocus: false,
 		// The error screen doesn't say what went wrong, so the console does.
 		queryFn: () =>
-			loadStats(year, setStep, colleague).catch((error: unknown) => {
-				console.error("[wrapped] Couldn't make the year's stats", error);
-				throw error;
-			}),
+			loadStats(year, (next) => loadProgress.set(load, next), colleague)
+				.catch((error: unknown) => {
+					console.error("[wrapped] Couldn't make the year's stats", error);
+					throw error;
+				})
+				.finally(() => loadProgress.clear(load)),
 	});
 	return { ...query, step };
 }
 
 async function loadStats(
 	year: number,
-	setStep: (step: LoadStep) => void,
+	onStep: (step: LoadStep) => void,
 	colleague: string | undefined,
 ): Promise<WrappedResult> {
 	const viewing = colleague ? await findColleague(colleague) : undefined;
@@ -80,7 +87,7 @@ async function loadStats(
 		// The account lookup above told us how much of the shared quota is left.
 		if (jiraQuota.isNearLimit()) throw new JiraRateLimitedError();
 		try {
-			raw = await loadWrappedData(year, accountId, usage, setStep, !viewing);
+			raw = await loadWrappedData(year, accountId, usage, onStep, !viewing);
 		} finally {
 			console.info(
 				`[wrapped] Loading ${year} took ${usage.requests} Jira requests, about ${usage.points} points`,
