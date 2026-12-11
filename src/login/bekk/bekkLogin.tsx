@@ -22,20 +22,43 @@ export type BekkMsal = Pick<
 // aldri sendes til Microsoft.
 export const msalInstance: BekkMsal = isFakeBackend
 	? createFakeMsal()
-	: new PublicClientApplication({
-			auth: {
-				clientId: config.bekk.clientId,
-				authority: `https://login.microsoftonline.com/${config.bekk.tenantId}`,
-				// Kun origin er registrert som redirect URI i Azure. MSAL sender
-				// brukeren tilbake til siden innloggingen startet fra etterpå
-				// (navigateToLoginRequestUrl, på som standard).
-				// Med avsluttende "/", som MSAL sendte da innlogging startet fra "/".
-				redirectUri: `${window.location.origin}/`,
-			},
-			cache: {
-				cacheLocation: BrowserCacheLocation.LocalStorage,
-			},
-		});
+	: createMsal();
+
+// Oppsettet kjøres én gang, når modulen lastes, slik at event-callbacken er
+// registrert før MsalProvider behandler redirect-svaret fra innloggingen.
+function createMsal(): PublicClientApplication {
+	const instance = new PublicClientApplication({
+		auth: {
+			clientId: config.bekk.clientId,
+			authority: `https://login.microsoftonline.com/${config.bekk.tenantId}`,
+			// Kun origin er registrert som redirect URI i Azure. MSAL sender
+			// brukeren tilbake til siden innloggingen startet fra etterpå
+			// (navigateToLoginRequestUrl, på som standard).
+			// Med avsluttende "/", som MSAL sendte da innlogging startet fra "/".
+			redirectUri: `${window.location.origin}/`,
+		},
+		cache: {
+			cacheLocation: BrowserCacheLocation.LocalStorage,
+		},
+	});
+
+	// Sett aktiv konto umiddelbart etter suksessfull autentisering
+	instance.addEventCallback((event) => {
+		const account = (event.payload as AuthenticationResult)?.account;
+		if (event.eventType === EventType.LOGIN_SUCCESS && account) {
+			instance.setActiveAccount(account);
+		}
+	});
+
+	void instance.initialize().then(() => {
+		// Sett aktiv konto dersom den finnes, men ikke enda er satt
+		if (!instance.getActiveAccount() && instance.getAllAccounts().length > 0) {
+			instance.setActiveAccount(instance.getAllAccounts()[0]);
+		}
+	});
+
+	return instance;
+}
 
 export function getEmployeeId(): EmployeeId {
 	const employeeId = employeeIdOf(msalInstance.getActiveAccount());
@@ -68,25 +91,6 @@ const MsalLogin = ({
 	instance: msalInstance,
 	children,
 }: React.PropsWithChildren<{ instance: PublicClientApplication }>) => {
-	// Initialiser instansen (dette bør gjøres så tidlig som mulig)
-	msalInstance.initialize().then(() => {
-		// Sett aktiv konto dersom den finnes, men ikke enda er satt
-		if (
-			!msalInstance.getActiveAccount() &&
-			msalInstance.getAllAccounts().length > 0
-		) {
-			msalInstance.setActiveAccount(msalInstance.getAllAccounts()[0]);
-		}
-
-		// Sett aktiv konto umiddelbart etter suksessfull autentisering
-		msalInstance.addEventCallback((event) => {
-			const account = (event.payload as AuthenticationResult)?.account;
-			if (event.eventType === EventType.LOGIN_SUCCESS && account) {
-				msalInstance.setActiveAccount(account);
-			}
-		});
-	});
-
 	// Scope er kun nødvendig dersom appen prater med Bekk-apier
 	const authRequest = {
 		scopes: [config.bekk.scope, "openid", "profile"],
