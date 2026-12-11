@@ -26,6 +26,11 @@ export const msalInstance: BekkMsal = isFakeBackend
 			auth: {
 				clientId: config.bekk.clientId,
 				authority: `https://login.microsoftonline.com/${config.bekk.tenantId}`,
+				// Kun origin er registrert som redirect URI i Azure. MSAL sender
+				// brukeren tilbake til siden innloggingen startet fra etterpå
+				// (navigateToLoginRequestUrl, på som standard).
+				// Med avsluttende "/", som MSAL sendte da innlogging startet fra "/".
+				redirectUri: `${window.location.origin}/`,
 			},
 			cache: {
 				cacheLocation: BrowserCacheLocation.LocalStorage,

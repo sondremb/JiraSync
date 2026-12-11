@@ -128,6 +128,7 @@ The MSAL instance is a module-level singleton (`msalInstance`) configured with:
 
 - `clientId`: the app registration's client ID in Azure
 - `authority`: `https://login.microsoftonline.com/{tenantId}`
+- `redirectUri`: `${window.location.origin}/`, with the trailing slash, which is the value MSAL sent for a login started from `/`. Azure only accepts redirect URIs registered on the app registration, and only the origin (`/`) is registered. Without this, MSAL uses the current page's URL, so a login started from a deep link such as `/policy/new` fails with a `redirect_uri` error. MSAL's default `navigateToLoginRequestUrl: true` then sends the user from `/` back to the page the login started from.
 - `cacheLocation`: `localStorage`
 
 The `BekkEntraLogin` component wraps the app and redirects to the login page when needed. Components read the logged-in Bekk user with `useBekkAccount()`, which also works against the fake backend.
