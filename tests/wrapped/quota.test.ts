@@ -7,6 +7,12 @@ import {
 } from "../../src/wrapped/quota";
 import { mapPooled, toInstant } from "../../src/wrapped/loadWrappedData";
 
+// loadWrappedData's real client reads env config, which CI doesn't have.
+vi.mock("../../src/data/jira/jiraclient", () => ({
+	jiraClient: {},
+	createJiraClient: () => ({}),
+}));
+
 describe("countObjectsIn", () => {
 	test("counts issues and their comments, not the comments' text", () => {
 		const body = {
