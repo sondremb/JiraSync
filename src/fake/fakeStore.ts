@@ -27,6 +27,8 @@ export interface FakeWorklog {
 	/** When the work started: 09:00 Norwegian time on `date`. */
 	started: Date;
 	hours: number;
+	/** When it was logged: when it started, unless set. */
+	created?: Date;
 }
 
 export interface FakeBekkEntry {
@@ -82,9 +84,12 @@ export interface FakeStore {
 export function createFakeStore({
 	today,
 	scenario,
+	extra,
 }: {
 	today: Date;
 	scenario: FakeScenario;
+	/** More issues and worklogs, beyond the fixtures (the `wrapped` scenario's year). */
+	extra?: { issues: readonly FakeIssue[]; worklogs: readonly FakeWorklog[] };
 }): FakeStore {
 	const currentWeek = IsoWeek.fromDate(today);
 	const dateOf = ({ week, weekday }: WeekdayHours<unknown>) => {
@@ -93,6 +98,7 @@ export function createFakeStore({
 		return IsoWeek.getDay(isoWeek, weekday);
 	};
 
+	const issues = [...fakeIssues, ...(extra?.issues ?? [])];
 	const worklogs: FakeWorklog[] = fakeWorklogs.map((fixture, index) => {
 		const date = dateOf(fixture);
 		return {
@@ -104,6 +110,7 @@ export function createFakeStore({
 			hours: fixture.hours,
 		};
 	});
+	worklogs.push(...(extra?.worklogs ?? []));
 
 	const entryKey = (date: IsoDate, timecodeId: number) =>
 		`${date}/${timecodeId}`;
@@ -130,7 +137,7 @@ export function createFakeStore({
 	return {
 		accountId: fakeJiraAccount.accountId,
 		displayName: fakeJiraAccount.displayName,
-		issues: () => fakeIssues,
+		issues: () => issues,
 		worklogsBetween: (from, to) =>
 			worklogs.filter((log) => inRange(log.date, from, to)),
 		worklogsForIssue: (issueId) =>
@@ -141,7 +148,7 @@ export function createFakeStore({
 				if (!parsed.ok) return { matchedIssues: [], errors: [parsed.error] };
 				try {
 					return {
-						matchedIssues: fakeIssues
+						matchedIssues: issues
 							.filter((i) => issueIds.includes(i.id))
 							.filter((i) => matchesIssue(parsed.expr, i))
 							.map((i) => i.id),

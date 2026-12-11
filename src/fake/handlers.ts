@@ -176,6 +176,8 @@ function jiraHandlers(store: FakeStore) {
 							author: { accountId: log.authorAccountId },
 							started: log.started.toISOString(),
 							timeSpentSeconds: Math.round(log.hours * 3600),
+							created: (log.created ?? log.started).toISOString(),
+							updated: (log.created ?? log.started).toISOString(),
 						})),
 				});
 			}),

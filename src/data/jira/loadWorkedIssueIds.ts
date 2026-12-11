@@ -1,17 +1,26 @@
 import { IsoDate } from "../../date-time/IsoWeek";
 import { JiraIssueId } from "../../reconciliation/entities";
-import { jiraClient } from "./jiraclient";
+import { jiraClient, type JiraClient } from "./jiraclient";
 
+/** `author` is a JQL user: `currentUser()` or a quoted account ID. */
 export async function loadWorkedIssueIds(
 	from: IsoDate,
 	to: IsoDate,
+	author = "currentUser()",
+	client: JiraClient = jiraClient,
 ): Promise<JiraIssueId[]> {
 	const ids = new Set<JiraIssueId>();
 	const seenTokens = new Set<string>();
 	let nextPageToken: string | undefined;
 
 	do {
-		const page = await fetchIssueSearchPage(from, to, nextPageToken);
+		const page = await fetchIssueSearchPage(
+			client,
+			from,
+			to,
+			author,
+			nextPageToken,
+		);
 		for (const issue of page.issues) {
 			ids.add(parseIssueId(issue.id));
 		}
@@ -29,14 +38,16 @@ export async function loadWorkedIssueIds(
 }
 
 async function fetchIssueSearchPage(
+	client: JiraClient,
 	from: IsoDate,
 	to: IsoDate,
+	author: string,
 	nextPageToken?: string,
 ) {
-	const { response, data } = await jiraClient.GET("/rest/api/3/search/jql", {
+	const { response, data } = await client.GET("/rest/api/3/search/jql", {
 		params: {
 			query: {
-				jql: `worklogDate >= "${from}" AND worklogDate <= "${to}" AND worklogAuthor = currentUser()`,
+				jql: `worklogDate >= "${from}" AND worklogDate <= "${to}" AND worklogAuthor = ${author}`,
 				fields: ["id"],
 				...(nextPageToken ? { nextPageToken } : {}),
 			},

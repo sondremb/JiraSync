@@ -1,0 +1,758 @@
+/*
+ * Jira Wrapped breaks from Designsystemet on purpose (#75): its own bold
+ * palette, gradients and big type. The colours below are the one exception to
+ * the "design tokens only" rule, and live only in this module, which nothing
+ * outside src/wrapped/ uses.
+ */
+
+.palette {
+	--wrapped-pink: oklch(0.68 0.24 0);
+	--wrapped-orange: oklch(0.76 0.18 55);
+	--wrapped-yellow: oklch(0.92 0.17 100);
+	--wrapped-lime: oklch(0.9 0.21 128);
+	--wrapped-green: oklch(0.55 0.17 150);
+	--wrapped-teal: oklch(0.72 0.13 195);
+	--wrapped-blue: oklch(0.45 0.2 265);
+	--wrapped-purple: oklch(0.42 0.22 300);
+	--wrapped-magenta: oklch(0.62 0.26 335);
+	--wrapped-red: oklch(0.6 0.23 25);
+	--wrapped-navy: oklch(0.2 0.06 275);
+	--wrapped-white: oklch(0.99 0.01 90);
+	--wrapped-ink: oklch(0.18 0.03 275);
+	font-family: inherit;
+}
+
+.palette--sunrise {
+	--wrapped-bg: linear-gradient(
+		150deg,
+		var(--wrapped-pink),
+		var(--wrapped-orange) 70%,
+		var(--wrapped-yellow)
+	);
+	--wrapped-text: var(--wrapped-ink);
+	--wrapped-shape: var(--wrapped-purple);
+}
+
+.palette--lagoon {
+	--wrapped-bg: linear-gradient(
+		160deg,
+		var(--wrapped-teal),
+		var(--wrapped-blue) 85%
+	);
+	--wrapped-text: var(--wrapped-white);
+	--wrapped-shape: var(--wrapped-lime);
+}
+
+.palette--grape {
+	--wrapped-bg: linear-gradient(
+		200deg,
+		var(--wrapped-magenta),
+		var(--wrapped-purple) 75%
+	);
+	--wrapped-text: var(--wrapped-white);
+	--wrapped-shape: var(--wrapped-orange);
+}
+
+.palette--lime {
+	--wrapped-bg: linear-gradient(
+		140deg,
+		var(--wrapped-lime),
+		var(--wrapped-yellow) 60%,
+		var(--wrapped-teal)
+	);
+	--wrapped-text: var(--wrapped-ink);
+	--wrapped-shape: var(--wrapped-green);
+}
+
+.palette--ember {
+	--wrapped-bg: linear-gradient(
+		170deg,
+		var(--wrapped-red),
+		var(--wrapped-magenta) 55%,
+		var(--wrapped-purple)
+	);
+	--wrapped-text: var(--wrapped-white);
+	--wrapped-shape: var(--wrapped-yellow);
+}
+
+.palette--night {
+	--wrapped-bg:
+		radial-gradient(circle at 80% 10%, var(--wrapped-purple), transparent 55%),
+		radial-gradient(circle at 10% 90%, var(--wrapped-blue), transparent 50%),
+		var(--wrapped-navy);
+	--wrapped-text: var(--wrapped-white);
+	--wrapped-shape: var(--wrapped-pink);
+}
+
+/* The page: full-screen cards that snap vertically. */
+
+.wrapped {
+	position: fixed;
+	inset: 0;
+	overflow-y: auto;
+	scroll-snap-type: y mandatory;
+	overscroll-behavior: contain;
+	background: var(--wrapped-navy);
+	outline: none;
+}
+
+.wrapped__close {
+	position: fixed;
+	top: 1rem;
+	right: 1rem;
+	z-index: 2;
+	display: grid;
+	place-items: center;
+	width: 2.75rem;
+	height: 2.75rem;
+	border-radius: 50%;
+	background: color-mix(in oklch, var(--wrapped-ink) 55%, transparent);
+	color: var(--wrapped-white);
+	font-size: 1.5rem;
+	text-decoration: none;
+	backdrop-filter: blur(0.5rem);
+}
+
+.wrapped__close:focus-visible {
+	outline: 0.2rem solid var(--wrapped-yellow);
+	outline-offset: 0.2rem;
+}
+
+/* One card. */
+
+.card {
+	position: relative;
+	box-sizing: border-box;
+	min-height: 100dvh;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+	padding: 5rem clamp(1.5rem, 8vw, 8rem);
+	overflow: hidden;
+	background: var(--wrapped-bg);
+	color: var(--wrapped-text);
+}
+
+/*
+ * Big decorative shapes behind the text. The base layout is a blob top right
+ * and a ring bottom left; the `card--deco-*` modifiers move them around, so
+ * the cards don't look like the same wallpaper in new colours. They keep to
+ * the edges, away from the text on the left.
+ */
+.card::before,
+.card::after {
+	content: "";
+	position: absolute;
+	box-sizing: border-box;
+	border-radius: 50%;
+	pointer-events: none;
+}
+
+.card::before {
+	width: min(80vw, 44rem);
+	aspect-ratio: 1;
+	right: -18%;
+	top: -22%;
+	background: var(--wrapped-shape);
+	opacity: 0.45;
+	filter: blur(0.25rem);
+}
+
+.card::after {
+	width: min(46vw, 22rem);
+	aspect-ratio: 1;
+	left: -10%;
+	bottom: -12%;
+	border: 2.5rem solid var(--wrapped-shape);
+	opacity: 0.3;
+}
+
+/* A sun rising from the bottom right, a small ring above it. */
+.card--deco-1::before {
+	width: min(120vw, 62rem);
+	right: -30%;
+	top: auto;
+	bottom: -60%;
+	filter: none;
+	opacity: 0.4;
+}
+
+.card--deco-1::after {
+	width: min(30vw, 13rem);
+	left: auto;
+	right: 10%;
+	bottom: auto;
+	top: 9%;
+	border-width: 1.25rem;
+	opacity: 0.45;
+}
+
+/* A tilted pill across the right, a dot below it. */
+.card--deco-2::before {
+	width: min(110vw, 52rem);
+	aspect-ratio: 2.6;
+	border-radius: 999rem;
+	right: -28%;
+	top: 6%;
+	rotate: -28deg;
+	filter: none;
+	opacity: 0.35;
+}
+
+.card--deco-2::after {
+	width: min(20vw, 8rem);
+	left: auto;
+	right: 12%;
+	bottom: 12%;
+	border: none;
+	background: var(--wrapped-shape);
+	opacity: 0.55;
+}
+
+/* Ripples: two rings around the same point, off the bottom right corner. */
+.card--deco-3::before,
+.card--deco-3::after {
+	left: auto;
+	top: auto;
+	right: 2%;
+	bottom: 4%;
+	translate: 50% 50%;
+	background: none;
+	filter: none;
+}
+
+.card--deco-3::before {
+	width: min(110vw, 46rem);
+	border: 2.25rem solid var(--wrapped-shape);
+	opacity: 0.3;
+}
+
+.card--deco-3::after {
+	width: min(60vw, 26rem);
+	border: 2.25rem solid var(--wrapped-shape);
+	opacity: 0.45;
+}
+
+/* The base layout turned inside out: a ring top right, a soft blob bottom left. */
+.card--deco-4::before {
+	background: none;
+	border: 3rem solid var(--wrapped-shape);
+	filter: none;
+	opacity: 0.35;
+}
+
+.card--deco-4::after {
+	width: min(60vw, 28rem);
+	left: -14%;
+	bottom: -20%;
+	border: none;
+	background: var(--wrapped-shape);
+	filter: blur(2rem);
+	opacity: 0.45;
+}
+
+.card__content {
+	position: relative;
+	z-index: 1;
+	max-width: 60rem;
+	display: flex;
+	flex-direction: column;
+	gap: 1rem;
+	animation: rise 0.6s ease-out both;
+	animation-timeline: view();
+	animation-range: entry 10% cover 40%;
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		transform: translateY(2rem);
+	}
+	to {
+		opacity: 1;
+		transform: none;
+	}
+}
+
+.card__counter {
+	position: absolute;
+	top: 1.5rem;
+	left: clamp(1.5rem, 8vw, 8rem);
+	z-index: 1;
+	font-size: 0.9rem;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	opacity: 0.75;
+}
+
+.card__brand {
+	position: absolute;
+	bottom: 1.5rem;
+	left: clamp(1.5rem, 8vw, 8rem);
+	z-index: 1;
+	font-size: 0.9rem;
+	font-weight: 800;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	opacity: 0.75;
+}
+
+.card__kicker {
+	margin: 0;
+	font-size: clamp(1rem, 2.5vw, 1.5rem);
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+}
+
+.card__headline {
+	margin: 0;
+	font-size: clamp(3.5rem, 15vw, 10rem);
+	font-weight: 900;
+	line-height: 0.9;
+	letter-spacing: -0.04em;
+	overflow-wrap: anywhere;
+}
+
+.card__headline--long {
+	font-size: clamp(2.75rem, 10vw, 7rem);
+	line-height: 0.95;
+}
+
+.card__caption {
+	margin: 0;
+	font-size: clamp(1.25rem, 3.5vw, 2.25rem);
+	font-weight: 700;
+	line-height: 1.2;
+}
+
+/* Small labelled lines under the card's lines, like "Lengste dag". */
+.card__notes {
+	margin: 1.75rem 0 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1.25rem;
+	max-width: 40rem;
+}
+
+.card__note-label {
+	font-size: clamp(0.85rem, 1.8vw, 1rem);
+	font-weight: 800;
+	letter-spacing: 0.12em;
+	text-transform: uppercase;
+	opacity: 0.8;
+}
+
+.card__note-text {
+	margin: 0.25rem 0 0;
+	font-size: clamp(1.1rem, 2.4vw, 1.6rem);
+	font-weight: 600;
+	line-height: 1.35;
+}
+
+.card__lines {
+	margin: 1rem 0 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	font-size: clamp(1.1rem, 2.4vw, 1.6rem);
+	font-weight: 600;
+	line-height: 1.35;
+	max-width: 40rem;
+}
+
+/* The outro: a summary to screenshot. */
+
+.outro__title {
+	margin: 0;
+	font-size: clamp(2.5rem, 9vw, 6rem);
+	font-weight: 900;
+	line-height: 0.95;
+	letter-spacing: -0.03em;
+}
+
+.outro__facts {
+	margin: 1.5rem 0 0;
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
+	gap: 1rem;
+	/* Three columns at most, so the six outro tiles under the wide one fill 3 + 3. */
+	max-width: 36rem;
+}
+
+.outro__fact {
+	margin: 0;
+	padding: 1rem 1.25rem;
+	border-radius: 1.25rem;
+	background: color-mix(in oklch, var(--wrapped-white) 12%, transparent);
+	border: 0.125rem solid
+		color-mix(in oklch, var(--wrapped-white) 25%, transparent);
+}
+
+.outro__label {
+	font-size: 0.85rem;
+	font-weight: 700;
+	letter-spacing: 0.1em;
+	text-transform: uppercase;
+	opacity: 0.8;
+}
+
+.outro__value {
+	margin: 0.25rem 0 0;
+	font-size: clamp(1.35rem, 4.5vw, 2.25rem);
+	font-weight: 900;
+	letter-spacing: -0.02em;
+	white-space: nowrap;
+}
+
+.outro__fact--wide {
+	grid-column: 1 / -1;
+}
+
+/* Even a row can be too narrow for a long issue key on a phone. */
+.outro__fact--wide .outro__value {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.outro__asOf {
+	margin: 1rem 0 0;
+	font-size: 1rem;
+	font-weight: 600;
+	opacity: 0.8;
+}
+
+/* Loading and errors: one full-screen card. */
+
+.status__gift {
+	font-size: clamp(4rem, 14vw, 8rem);
+	line-height: 1;
+	animation: wiggle 1.2s ease-in-out infinite;
+	transform-origin: 50% 80%;
+}
+
+@keyframes wiggle {
+	0%,
+	100% {
+		transform: rotate(0);
+	}
+	25% {
+		transform: rotate(-8deg) scale(1.05);
+	}
+	75% {
+		transform: rotate(8deg) scale(1.05);
+	}
+}
+
+.status__message {
+	margin: 0;
+	font-size: clamp(1.5rem, 4vw, 2.75rem);
+	font-weight: 800;
+}
+
+.status__link {
+	color: inherit;
+	font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.card__content,
+	.status__gift {
+		animation: none;
+	}
+}
+
+/* The teaser on the front page, a preview of the cards' look. */
+
+.teaser {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	padding: 1.25rem 1.5rem;
+	border-radius: 1.25rem;
+	overflow: hidden;
+	background: var(--wrapped-bg);
+	color: var(--wrapped-text);
+}
+
+.teaser::before {
+	content: "";
+	position: absolute;
+	width: 9rem;
+	aspect-ratio: 1;
+	right: -2.5rem;
+	top: -3.5rem;
+	border-radius: 50%;
+	background: var(--wrapped-shape);
+	opacity: 0.3;
+	pointer-events: none;
+}
+
+.teaser__link {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	color: inherit;
+	text-decoration: none;
+}
+
+/* The whole card is the link's target. */
+.teaser__link::after {
+	content: "";
+	position: absolute;
+	inset: -1.25rem -1.5rem;
+}
+
+.teaser__link:focus-visible {
+	outline: none;
+}
+
+.teaser:has(.teaser__link:focus-visible) {
+	outline: 0.2rem solid var(--wrapped-purple);
+	outline-offset: 0.2rem;
+}
+
+.teaser__title {
+	margin: 0;
+	font-size: clamp(1.5rem, 4vw, 2.25rem);
+	font-weight: 900;
+	line-height: 1.05;
+	letter-spacing: -0.02em;
+}
+
+.teaser__text {
+	margin: 0.35rem 0 0;
+	font-size: 1.05rem;
+	font-weight: 600;
+}
+
+.teaser__close {
+	position: relative;
+	z-index: 1;
+	flex-shrink: 0;
+	display: grid;
+	place-items: center;
+	width: 2.5rem;
+	height: 2.5rem;
+	border: none;
+	border-radius: 50%;
+	background: color-mix(in oklch, var(--wrapped-white) 35%, transparent);
+	color: inherit;
+	font-size: 1.4rem;
+	cursor: pointer;
+}
+
+.teaser__close:hover {
+	background: color-mix(in oklch, var(--wrapped-white) 60%, transparent);
+}
+
+.teaser__close:focus-visible {
+	outline: 0.2rem solid var(--wrapped-purple);
+}
+
+/* Requests and points for the last load (VITE_DEBUG). */
+
+.debug {
+	position: fixed;
+	left: 1rem;
+	bottom: 1rem;
+	z-index: 3;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+	padding: 0.75rem 1rem;
+	border-radius: 0.75rem;
+	background: color-mix(in oklch, var(--wrapped-ink) 85%, transparent);
+	color: var(--wrapped-white);
+	font-family: ui-monospace, monospace;
+	font-size: 0.8rem;
+}
+
+.debug__buttons {
+	display: flex;
+	gap: 0.5rem;
+}
+
+.debug__button {
+	font: inherit;
+	padding: 0.25rem 0.5rem;
+	border-radius: 0.4rem;
+	border: 0.0625rem solid currentColor;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.debug__input {
+	font: inherit;
+	flex: 1;
+	min-width: 12rem;
+	padding: 0.25rem 0.5rem;
+	border-radius: 0.4rem;
+	border: 0.0625rem solid currentColor;
+	background: transparent;
+	color: inherit;
+}
+
+/*
+ * The year card: one square per day, a column per week. The two halves of the
+ * year sit side by side when the 53 weeks fit, and stack on a phone.
+ */
+
+.heatmap {
+	container-type: inline-size;
+	margin: 0.75rem 0 0;
+}
+
+.heatmap__grid {
+	--gap: 0.125rem;
+	/* Half the year, about 27 weeks, across the width. */
+	--cell: min(1.1rem, calc((100cqi - 27 * var(--gap)) / 27));
+	display: flex;
+	flex-wrap: wrap;
+	gap: calc(var(--gap) * 4) var(--gap);
+}
+
+/* Room for all 53 weeks in one row. */
+@container (min-width: 36rem) {
+	.heatmap__grid {
+		--gap: 0.1875rem;
+		--cell: min(1rem, calc((100cqi - 54 * var(--gap)) / 54));
+	}
+}
+
+.heatmap__half {
+	display: flex;
+	gap: var(--gap);
+}
+
+.heatmap__week {
+	display: flex;
+	flex-direction: column;
+	gap: var(--gap);
+	inline-size: var(--cell);
+}
+
+.heatmap__days {
+	display: grid;
+	grid-template-rows: repeat(7, var(--cell));
+	gap: var(--gap);
+	border-radius: calc(var(--cell) / 3);
+}
+
+.heatmap__days--busiest {
+	outline: 0.15rem solid var(--wrapped-shape);
+	outline-offset: 0.15rem;
+}
+
+.heatmap__month {
+	block-size: 1.1rem;
+	font-size: 0.75rem;
+	font-weight: 800;
+	white-space: nowrap;
+	opacity: 0.8;
+}
+
+.heatmap__day {
+	inline-size: var(--cell, 0.85rem);
+	aspect-ratio: 1;
+	border-radius: calc(var(--cell, 0.85rem) / 4);
+}
+
+.heatmap__day--0 {
+	background: color-mix(in oklch, var(--wrapped-text) 12%, transparent);
+}
+
+.heatmap__day--1 {
+	background: color-mix(in oklch, var(--wrapped-text) 35%, transparent);
+}
+
+.heatmap__day--2 {
+	background: color-mix(in oklch, var(--wrapped-text) 60%, transparent);
+}
+
+.heatmap__day--3 {
+	background: color-mix(in oklch, var(--wrapped-text) 88%, transparent);
+}
+
+.heatmap__day--4 {
+	background: var(--wrapped-shape);
+}
+
+.heatmap__legend {
+	display: flex;
+	align-items: center;
+	gap: 0.3rem;
+	margin-top: 0.75rem;
+	font-size: 0.85rem;
+	font-weight: 700;
+	opacity: 0.85;
+}
+
+/* Ranked issues and projects. */
+
+.list {
+	margin: 0.5rem 0 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 0.6rem;
+	max-width: 40rem;
+}
+
+.list__row {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	padding: 0.75rem 1.1rem;
+	border-radius: 1rem;
+	background: color-mix(in oklch, var(--wrapped-white) 12%, transparent);
+	border: 0.125rem solid
+		color-mix(in oklch, var(--wrapped-white) 25%, transparent);
+}
+
+.list__rank {
+	font-size: clamp(1.25rem, 3vw, 1.75rem);
+	font-weight: 900;
+	opacity: 0.7;
+}
+
+.list__name {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.list__key {
+	font-size: clamp(1.05rem, 2.4vw, 1.35rem);
+	font-weight: 900;
+}
+
+.list__detail {
+	font-size: clamp(0.9rem, 2vw, 1.05rem);
+	font-weight: 600;
+	opacity: 0.85;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.list__value {
+	font-size: clamp(1.1rem, 2.6vw, 1.5rem);
+	font-weight: 900;
+	white-space: nowrap;
+}
+
+.outro__detail {
+	margin: 0.15rem 0 0;
+	font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+	font-weight: 600;
+	opacity: 0.85;
+}

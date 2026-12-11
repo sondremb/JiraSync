@@ -20,7 +20,7 @@ export const fakeJiraAccount = {
 	accountId: "fake-account-id",
 	displayName: fakeBekkAccount.name,
 };
-const colleagueAccountId = "fake-colleague-id";
+export const colleagueAccountId = "fake-colleague-id";
 
 export interface FakeIssue {
 	id: number;
