@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildJiraLoginHref } from "../../src/login/jira/loginHref";
+import { jiraLoginQuery } from "../../src/login/jira/loginQuery";
 import { loginSearch } from "../../src/login/requireAuth";
 
 describe("loginSearch", () => {
@@ -14,22 +14,17 @@ describe("loginSearch", () => {
 	});
 });
 
-describe("buildJiraLoginHref", () => {
-	test("starts jira-auth-init with an encoded next", () => {
-		expect(buildJiraLoginHref("/policy/new?x=1&y=2", false)).toBe(
-			"/.netlify/functions/jira-auth-init?next=%2Fpolicy%2Fnew%3Fx%3D1%26y%3D2",
+describe("jiraLoginQuery", () => {
+	test("encodes next", () => {
+		expect(jiraLoginQuery("/policy/new?x=1&y=2")).toBe(
+			"next=%2Fpolicy%2Fnew%3Fx%3D1%26y%3D2",
 		);
 	});
 
-	test("goes to the fake entry page against the fake backend", () => {
-		expect(buildJiraLoginHref("/policy/new", true)).toBe(
-			"/__fake?login&next=%2Fpolicy%2Fnew",
-		);
-	});
-
-	test.each([undefined, "//evil.com"])("sends %s to /", (next) => {
-		expect(buildJiraLoginHref(next, false)).toBe(
-			"/.netlify/functions/jira-auth-init?next=%2F",
-		);
-	});
+	test.each([undefined, "//evil.com", "/.netlify/functions/x"])(
+		"sends %s to /",
+		(next) => {
+			expect(jiraLoginQuery(next)).toBe("next=%2F");
+		},
+	);
 });
