@@ -1,3 +1,4 @@
+import type { JiraIssueKey } from "../data/issue";
 /**
  * Everything `loadWrappedData` fetches from Jira for one year, unprocessed.
  * `computeStats` turns it into `WrappedStats`. Instants are UTC strings from
@@ -26,7 +27,7 @@ export interface WrappedRaw {
 
 export interface RawIssue {
 	id: string;
-	key: string;
+	key: JiraIssueKey;
 	summary: string;
 	projectKey: string;
 	projectName: string;

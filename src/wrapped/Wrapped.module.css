@@ -193,7 +193,7 @@
 .card--deco-2::before {
 	width: min(110vw, 52rem);
 	aspect-ratio: 2.6;
-	border-radius: 999px;
+	border-radius: 999rem;
 	right: -28%;
 	top: 6%;
 	rotate: -28deg;
@@ -610,7 +610,7 @@
 }
 
 .heatmap__grid {
-	--gap: 2px;
+	--gap: 0.125rem;
 	/* Half the year, about 27 weeks, across the width. */
 	--cell: min(1.1rem, calc((100cqi - 27 * var(--gap)) / 27));
 	display: flex;
@@ -621,7 +621,7 @@
 /* Room for all 53 weeks in one row. */
 @container (min-width: 36rem) {
 	.heatmap__grid {
-		--gap: 3px;
+		--gap: 0.1875rem;
 		--cell: min(1rem, calc((100cqi - 54 * var(--gap)) / 54));
 	}
 }

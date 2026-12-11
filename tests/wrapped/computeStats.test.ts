@@ -1,3 +1,4 @@
+import type { JiraIssueKey } from "../../src/data/issue";
 import { describe, expect, test } from "vitest";
 import { computeStats } from "../../src/wrapped/computeStats";
 import type {
@@ -26,7 +27,7 @@ const issue = (
 	} = {},
 ): RawIssue => ({
 	id,
-	key,
+	key: key as JiraIssueKey,
 	summary: `Summary of ${key}`,
 	projectKey: key.split("-")[0],
 	projectName: `Project ${key.split("-")[0]}`,

@@ -1,3 +1,4 @@
+import type { JiraIssueKey } from "../../src/data/issue";
 import { describe, expect, test } from "vitest";
 import type { IsoDate, IsoWeek } from "../../src/date-time/IsoWeek";
 import {
@@ -151,7 +152,7 @@ const card = (stats: WrappedStats, id: string) =>
 	wrappedCards(stats, today).find((c) => c.id === id) as StoryCard;
 
 const issueHours = (key: string, hours: number, share: number) => ({
-	key,
+	key: key as JiraIssueKey,
 	summary: `Summary of ${key}`,
 	hours,
 	share,
@@ -240,7 +241,7 @@ describe("wrappedCards", () => {
 				time,
 				loggedOn: loggedOn as IsoDate,
 				workedOn: workedOn as IsoDate,
-				issueKey: "PASP-1",
+				issueKey: "PASP-1" as JiraIssueKey,
 			},
 		});
 		expect(ids(logged("16:30", "2026-03-02", "2026-03-02"))).not.toContain(
@@ -265,7 +266,11 @@ describe("wrappedCards", () => {
 					totalHours: 1000,
 					daysLogged: 150,
 					longestDay: { date: "2026-03-14" as IsoDate, hours: dayHours },
-					smallestWorklog: { key: "PASP-1", summary: "", minutes },
+					smallestWorklog: {
+						key: "PASP-1" as JiraIssueKey,
+						summary: "",
+						minutes,
+					},
 				},
 				"hours",
 			).notes;
@@ -297,7 +302,7 @@ describe("wrappedCards", () => {
 					workedOn: "2026-03-14" as IsoDate,
 					loggedOn: "2026-04-02" as IsoDate,
 					days: 19,
-					issueKey: "PASP-1",
+					issueKey: "PASP-1" as JiraIssueKey,
 				},
 			},
 			"logging",
@@ -312,7 +317,7 @@ describe("wrappedCards", () => {
 					workedOn: "2026-03-14" as IsoDate,
 					loggedOn: "2026-03-16" as IsoDate,
 					days: 2,
-					issueKey: "PASP-1",
+					issueKey: "PASP-1" as JiraIssueKey,
 				},
 			}),
 		).not.toContain("logging");
@@ -322,7 +327,7 @@ describe("wrappedCards", () => {
 		const haul = (days: number) => ({
 			...emptyYear,
 			longHaul: {
-				key: "PASP-1",
+				key: "PASP-1" as JiraIssueKey,
 				summary: "",
 				before: "2026-02-03" as IsoDate,
 				after: "2026-07-01" as IsoDate,
@@ -340,7 +345,7 @@ describe("wrappedCards", () => {
 					...emptyYear,
 					cardio: {
 						moves: 340,
-						mostMoved: { key: "PASP-1", summary: "", moves: 9 },
+						mostMoved: { key: "PASP-1" as JiraIssueKey, summary: "", moves: 9 },
 					},
 				},
 				"cardio",
@@ -366,7 +371,7 @@ describe("wrappedCards", () => {
 					...emptyYear,
 					doneCount: 3,
 					fastestDone: {
-						key: "PASP-1",
+						key: "PASP-1" as JiraIssueKey,
 						summary: "",
 						milliseconds: days * 24 * 3600_000,
 					},

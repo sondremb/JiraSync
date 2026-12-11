@@ -1,3 +1,4 @@
+import type { JiraIssueKey } from "../../src/data/issue";
 import { describe, expect, test } from "vitest";
 import type { IsoDate } from "../../src/date-time/IsoWeek";
 import { wrappedCards, type StoryCard } from "../../src/wrapped/cards";
@@ -50,7 +51,7 @@ const lateAt = (time: string) => ({
 	time,
 	loggedOn: "2026-03-04" as IsoDate,
 	workedOn: "2026-03-04" as IsoDate,
-	issueKey: "PASP-1",
+	issueKey: "PASP-1" as JiraIssueKey,
 });
 const names = (stats: WrappedStats) => {
 	const persona = personaFor(stats);
@@ -133,7 +134,7 @@ describe("personaFor", () => {
 			assigned: 400,
 			latestLogging: lateAt("23:33"),
 			longHaul: {
-				key: "PASP-2",
+				key: "PASP-2" as JiraIssueKey,
 				summary: "Summary",
 				before: "2026-02-01" as IsoDate,
 				after: "2026-06-01" as IsoDate,

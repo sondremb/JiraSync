@@ -1,3 +1,4 @@
+import type { JiraIssueKey } from "../data/issue";
 import { IsoDate } from "../date-time/IsoWeek";
 import { createJiraClient, type JiraClient } from "../data/jira/jiraclient";
 import { loadWorkedIssueIds } from "../data/jira/loadWorkedIssueIds";
@@ -188,7 +189,7 @@ async function searchIssues(
 			if (!issue.id || !issue.key) continue;
 			issues.push({
 				id: issue.id,
-				key: issue.key,
+				key: issue.key as JiraIssueKey,
 				summary: fields.summary ?? "",
 				projectKey: fields.project?.key ?? issue.key.split("-")[0],
 				projectName: fields.project?.name ?? fields.project?.key ?? "",

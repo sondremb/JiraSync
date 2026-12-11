@@ -1,3 +1,4 @@
+import type { JiraIssueKey } from "../data/issue";
 import {
 	IsoDate,
 	IsoMonth,
@@ -13,7 +14,7 @@ import type {
 } from "./raw";
 
 export interface IssueRef {
-	key: string;
+	key: JiraIssueKey;
 	summary: string;
 }
 
@@ -60,7 +61,7 @@ export interface WrappedStats {
 		time: string;
 		loggedOn: IsoDate;
 		workedOn: IsoDate;
-		issueKey: string;
+		issueKey: JiraIssueKey;
 	} | null;
 	/** Of the total hours, 0–1: logged on a Monday morning, for earlier days. */
 	mondayMorningShare: number;
@@ -69,7 +70,7 @@ export interface WrappedStats {
 		workedOn: IsoDate;
 		loggedOn: IsoDate;
 		days: number;
-		issueKey: string;
+		issueKey: JiraIssueKey;
 	} | null;
 	created: number;
 	assigned: number;
@@ -125,7 +126,8 @@ export function computeStats(
 		const issue = issues.get(issueId);
 		return issue
 			? { key: issue.key, summary: issue.summary }
-			: { key: issueId, summary: "" };
+			: // An issue the search didn't return: show its ID where the key would go.
+				{ key: issueId as JiraIssueKey, summary: "" };
 	};
 
 	const worklogs = raw.worklogs
