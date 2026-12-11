@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { IsoDate } from "../../src/date-time/IsoWeek";
 import type { BekkTimecodeId } from "../../src/reconciliation/entities";
@@ -14,8 +15,8 @@ const date = IsoDate.parse("2025-02-03");
 const change = {
 	date,
 	timecodeId: 201 as BekkTimecodeId,
-	currentHours: 2,
-	targetHours: 3,
+	currentHours: Hours.of(2),
+	targetHours: Hours.of(3),
 };
 
 beforeEach(() => {
@@ -42,7 +43,7 @@ describe("writeBekkHours", () => {
 
 	test("deletes hours when Jira target is zero", async () => {
 		remove.mockResolvedValue({ response: { ok: true } } as never);
-		await writeBekkHours({ ...change, targetHours: 0 });
+		await writeBekkHours({ ...change, targetHours: Hours.of(0) });
 		expect(remove).toHaveBeenCalledExactlyOnceWith(
 			"/timesheets/employee/{employeeId}",
 			{

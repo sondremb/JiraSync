@@ -1,3 +1,4 @@
+import { Hours } from "../../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate } from "../../../src/date-time/IsoWeek";
 import {
@@ -23,16 +24,16 @@ describe("toGridEntries", () => {
 		const first = DayReport.empty(monday);
 		first.comparisons.set(managed, {
 			timecodeId: managed,
-			bekkHours: 3,
+			bekkHours: Hours.of(3),
 			matchedWorklogs: [
-				{ issueId: issue, date: monday, hoursWorked: 1 },
-				{ issueId: issue, date: monday, hoursWorked: 2 },
+				{ issueId: issue, date: monday, hoursWorked: Hours.of(1) },
+				{ issueId: issue, date: monday, hoursWorked: Hours.of(2) },
 			],
 		});
 		const second = DayReport.empty(tuesday);
 		second.comparisons.set(managed, {
 			timecodeId: managed,
-			bekkHours: 2,
+			bekkHours: Hours.of(2),
 			matchedWorklogs: [],
 		});
 
@@ -41,8 +42,8 @@ describe("toGridEntries", () => {
 				id: managed,
 				managed: true,
 				days: {
-					[monday]: { bekkHours: 3, totalJiraHours: 3 },
-					[tuesday]: { bekkHours: 2, totalJiraHours: 0 },
+					[monday]: { bekkHours: Hours.of(3), totalJiraHours: Hours.of(3) },
+					[tuesday]: { bekkHours: Hours.of(2), totalJiraHours: Hours.of(0) },
 				},
 			},
 		]);
@@ -51,14 +52,16 @@ describe("toGridEntries", () => {
 	test("sums unmanaged entries and leaves their Jira hours at zero", () => {
 		const report = DayReport.empty(monday);
 		report.unmanagedEntries.push(
-			{ timecodeId: unmanaged, date: monday, hoursWorked: 1 },
-			{ timecodeId: unmanaged, date: monday, hoursWorked: 2 },
+			{ timecodeId: unmanaged, date: monday, hoursWorked: Hours.of(1) },
+			{ timecodeId: unmanaged, date: monday, hoursWorked: Hours.of(2) },
 		);
 		expect(toGridEntries([report])).toEqual([
 			{
 				id: unmanaged,
 				managed: false,
-				days: { [monday]: { bekkHours: 3, totalJiraHours: 0 } },
+				days: {
+					[monday]: { bekkHours: Hours.of(3), totalJiraHours: Hours.of(0) },
+				},
 			},
 		]);
 	});
@@ -68,7 +71,7 @@ describe("toGridEntries", () => {
 		report.unmatchedJiraWorklogs.push({
 			issueId: issue,
 			date: monday,
-			hoursWorked: 2,
+			hoursWorked: Hours.of(2),
 		});
 		expect(toGridEntries([report, DayReport.empty(tuesday)])).toEqual([]);
 	});
@@ -77,14 +80,14 @@ describe("toGridEntries", () => {
 		const first = DayReport.empty(monday);
 		first.comparisons.set(managed, {
 			timecodeId: managed,
-			bekkHours: 1,
+			bekkHours: Hours.of(1),
 			matchedWorklogs: [],
 		});
 		const second = DayReport.empty(tuesday);
 		second.unmanagedEntries.push({
 			timecodeId: managed,
 			date: tuesday,
-			hoursWorked: 1,
+			hoursWorked: Hours.of(1),
 		});
 		expect(() => toGridEntries([first, second])).toThrow(
 			"inconsistent management",
@@ -98,15 +101,15 @@ describe("toUnmatchedRows", () => {
 	test("gives one row per issue with its Jira hours summed per day", () => {
 		const first = DayReport.empty(monday);
 		first.unmatchedJiraWorklogs.push(
-			{ issueId: otherIssue, date: monday, hoursWorked: 1 },
-			{ issueId: issue, date: monday, hoursWorked: 2 },
-			{ issueId: issue, date: monday, hoursWorked: 0.5 },
+			{ issueId: otherIssue, date: monday, hoursWorked: Hours.of(1) },
+			{ issueId: issue, date: monday, hoursWorked: Hours.of(2) },
+			{ issueId: issue, date: monday, hoursWorked: Hours.of(0.5) },
 		);
 		const second = DayReport.empty(tuesday);
 		second.unmatchedJiraWorklogs.push({
 			issueId: issue,
 			date: tuesday,
-			hoursWorked: 3,
+			hoursWorked: Hours.of(3),
 		});
 
 		expect(toUnmatchedRows([first, second])).toEqual([
@@ -119,13 +122,15 @@ describe("toUnmatchedRows", () => {
 		const report = DayReport.empty(monday);
 		report.comparisons.set(managed, {
 			timecodeId: managed,
-			bekkHours: 1,
-			matchedWorklogs: [{ issueId: issue, date: monday, hoursWorked: 1 }],
+			bekkHours: Hours.of(1),
+			matchedWorklogs: [
+				{ issueId: issue, date: monday, hoursWorked: Hours.of(1) },
+			],
 		});
 		report.unmanagedEntries.push({
 			timecodeId: unmanaged,
 			date: monday,
-			hoursWorked: 2,
+			hoursWorked: Hours.of(2),
 		});
 		expect(toUnmatchedRows([report])).toEqual([]);
 	});
@@ -133,16 +138,16 @@ describe("toUnmatchedRows", () => {
 
 describe("unmatchedCellState", () => {
 	test("a day with unmatched Jira hours is unmatched, without is empty", () => {
-		expect(unmatchedCellState(2)).toBe("unmatched");
+		expect(unmatchedCellState(Hours.of(2))).toBe("unmatched");
 		expect(unmatchedCellState(undefined)).toBe("empty");
-		expect(unmatchedCellState(0)).toBe("empty");
+		expect(unmatchedCellState(Hours.zero)).toBe("empty");
 	});
 });
 
 describe("cellState", () => {
 	const day = (bekkHours: number, totalJiraHours: number) => ({
-		bekkHours,
-		totalJiraHours,
+		bekkHours: Hours.of(bekkHours),
+		totalJiraHours: Hours.of(totalJiraHours),
 	});
 
 	test("no hours in either system is empty, managed or not, locked or not", () => {

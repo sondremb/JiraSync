@@ -1,5 +1,6 @@
 import React from "react";
 import { CheckmarkIcon } from "@navikt/aksel-icons";
+import type { Hours } from "../../date-time/Hours";
 import { formatHours } from "../../date-time/IsoWeek";
 import type { CellState } from "./gridModel";
 import styles from "./HoursCell.module.css";
@@ -7,9 +8,9 @@ import styles from "./HoursCell.module.css";
 interface Props {
 	state: CellState;
 	/** Hours in Bekk Timekeeper. */
-	bekkHours: number;
+	bekkHours: Hours;
 	/** Hours in Jira. Ignored for unmanaged timecodes. */
-	jiraHours: number;
+	jiraHours: Hours;
 }
 
 /**

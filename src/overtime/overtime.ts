@@ -1,3 +1,4 @@
+import { Hours } from "../date-time/Hours";
 import { IsoMonth, type IsoDate } from "../date-time/IsoWeek";
 import type { LockDate } from "../reconciliation/entities";
 
@@ -59,53 +60,53 @@ export interface OvertimeSummary {
 	/** The ISO weeks the month's overtime is counted over. */
 	fromWeek: number;
 	toWeek: number;
-	overtimeHours: number;
+	overtimeHours: Hours;
 	/** The flex balance before signing; negative when the employee owes flex hours. */
-	flexBalanceHours: number;
+	flexBalanceHours: Hours;
 	/** Overtime that must go to the flex balance (to pay back owed flex hours). */
-	mandatoryFlex: number;
+	mandatoryFlex: Hours;
 	/** Overtime that must be paid out. */
-	mandatoryPayout: number;
+	mandatoryPayout: Hours;
 	/** Overtime the employee splits between payout and flex. */
-	allocatable: number;
+	allocatable: Hours;
 	/** The half-year flex clearing (July and December): flex hours paid out and deleted. */
-	halfYearClearing?: { payoutHours: number; deletedHours: number };
+	halfYearClearing?: { payoutHours: Hours; deletedHours: Hours };
 }
 
 /** How the employee takes the allocatable overtime. */
 export type OvertimeChoice =
 	| { kind: "payout" }
 	| { kind: "flex" }
-	| { kind: "split"; flexHours: number };
+	| { kind: "split"; flexHours: Hours };
 
 /** The body that signs a month's overtime: totals, mandatory hours included. `month` is 1–12, as Bekk takes it. */
 export interface SignedOvertime {
 	year: number;
 	month: number;
-	payoutHours: number;
-	flexHours: number;
+	payoutHours: Hours;
+	flexHours: Hours;
 }
 
 export interface OvertimeOutcome {
 	signed: SignedOvertime;
 	/** Hours paid out for the month's overtime (the half-year clearing comes on top). */
-	payoutHours: number;
+	payoutHours: Hours;
 	/** The flex balance after signing. */
-	flexBalanceHours: number;
+	flexBalanceHours: Hours;
 }
 
 /** The allocatable hours the choice puts in the flex balance. */
 export function chosenFlexHours(
 	choice: OvertimeChoice,
-	allocatable: number,
-): number {
+	allocatable: Hours,
+): Hours {
 	switch (choice.kind) {
 		case "payout":
-			return 0;
+			return Hours.zero;
 		case "flex":
 			return allocatable;
 		case "split":
-			return Math.min(Math.max(choice.flexHours, 0), allocatable);
+			return Hours.clamp(choice.flexHours, Hours.zero, allocatable);
 	}
 }
 
@@ -114,13 +115,15 @@ export function overtimeOutcome(
 	choice: OvertimeChoice,
 ): OvertimeOutcome {
 	const chosenFlex = chosenFlexHours(choice, summary.allocatable);
-	const payoutHours =
-		summary.mandatoryPayout + summary.allocatable - chosenFlex;
-	const flexHours = summary.mandatoryFlex + chosenFlex;
+	const payoutHours = Hours.subtract(
+		Hours.add(summary.mandatoryPayout, summary.allocatable),
+		chosenFlex,
+	);
+	const flexHours = Hours.add(summary.mandatoryFlex, chosenFlex);
 	return {
 		signed: { ...IsoMonth.toParts(summary.month), payoutHours, flexHours },
 		payoutHours,
-		flexBalanceHours: summary.flexBalanceHours + flexHours,
+		flexBalanceHours: Hours.add(summary.flexBalanceHours, flexHours),
 	};
 }
 
@@ -128,7 +131,7 @@ export function overtimeOutcome(
  * The split slider's step. A range input snaps to multiples of its step and
  * can't reach a max between them, so the step must divide `allocatable`.
  */
-export function splitStep(allocatable: number): number | "any" {
+export function splitStep(allocatable: Hours): number | "any" {
 	return (
 		[0.5, 0.25].find((step) => Number.isInteger(allocatable / step)) ?? "any"
 	);

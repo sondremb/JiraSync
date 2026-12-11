@@ -10,7 +10,7 @@ Rules that take judgement to apply. Review checks every change against each one.
 
 ## Types
 
-- **Branded types for keys and dates.** Jira issue keys, ISO dates, ISO weeks, months and access tokens are typed `JiraIssueKey`, `IsoDate`, `IsoWeek`, `IsoMonth` and `AccessToken` (`src/Utils/brandedTypes.ts`), branded where the value enters the app, so a plain `string` never stands in for one.
+- **Branded types for keys, dates and hours.** Jira issue keys, ISO dates, ISO weeks, months and access tokens are typed `JiraIssueKey`, `IsoDate`, `IsoWeek`, `IsoMonth` and `AccessToken` (`src/Utils/brandedTypes.ts`), branded where the value enters the app, so a plain `string` never stands in for one. Hours are `Hours` (`src/date-time/Hours.ts`), created with `Hours.fromSeconds` or `Hours.of` where they come from Jira, Bekk or user input; arithmetic goes through its helpers (`add`, `sum`, ...), and `as Hours` appears only in that module and in tests.
 - **Dates in Norway time.** Date, week and month handling goes through `src/date-time/IsoWeek.ts`, which works in the Norway timezone. Weeks are formatted `YYYY-Www`, months `YYYY-MM`.
 
 ## React and data

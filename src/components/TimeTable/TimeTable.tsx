@@ -2,6 +2,7 @@ import React from "react";
 import { LockDate } from "../../reconciliation/entities";
 import { Skeleton } from "@digdir/designsystemet-react";
 import { nb } from "date-fns/locale/nb";
+import { Hours } from "../../date-time/Hours";
 import { formatHours, IsoDate } from "../../date-time/IsoWeek";
 import {
 	cellState,
@@ -31,16 +32,16 @@ interface Props {
 	pending?: boolean;
 }
 
-const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
-
 const bekkHoursOn = (entries: GridEntry[], day: IsoDate) =>
-	sum(entries.map((entry) => entry.days[day]?.bekkHours ?? 0));
+	Hours.sum(entries.map((entry) => entry.days[day]?.bekkHours ?? Hours.zero));
 
 const weekBekkHours = (entry: GridEntry) =>
-	sum(Object.values(entry.days).map((day) => day?.bekkHours ?? 0));
+	Hours.sum(
+		Object.values(entry.days).map((day) => day?.bekkHours ?? Hours.zero),
+	);
 
 const weekJiraHours = (row: UnmatchedGridRow) =>
-	sum(Object.values(row.days).map((hours) => hours ?? 0));
+	Hours.sum(Object.values(row.days).map((hours) => hours ?? Hours.zero));
 
 const SATURDAY = 6;
 
@@ -117,8 +118,8 @@ export const TimeTable: React.FC<Props> = ({
 												entry.managed,
 												LockDate.isLocked(lockDate, day),
 											)}
-											bekkHours={entry.days[day]?.bekkHours ?? 0}
-											jiraHours={entry.days[day]?.totalJiraHours ?? 0}
+											bekkHours={entry.days[day]?.bekkHours ?? Hours.zero}
+											jiraHours={entry.days[day]?.totalJiraHours ?? Hours.zero}
 										/>
 									</td>
 								))}
@@ -143,8 +144,8 @@ export const TimeTable: React.FC<Props> = ({
 								<td key={day} className={dayClass(day)}>
 									<HoursCell
 										state={unmatchedCellState(row.days[day])}
-										bekkHours={0}
-										jiraHours={row.days[day] ?? 0}
+										bekkHours={Hours.zero}
+										jiraHours={row.days[day] ?? Hours.zero}
 									/>
 								</td>
 							))}
@@ -176,7 +177,7 @@ export const TimeTable: React.FC<Props> = ({
 						<td
 							className={`${styles.timeTable__sum} ${styles.timeTable__total}`}
 						>
-							{formatHours(sum(entries.map(weekBekkHours)))}
+							{formatHours(Hours.sum(entries.map(weekBekkHours)))}
 						</td>
 					</tr>
 				</tfoot>

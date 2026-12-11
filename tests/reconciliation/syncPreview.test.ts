@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate } from "../../src/date-time/IsoWeek";
 import {
@@ -24,8 +25,8 @@ const mismatchOn = (date: IsoDate) => {
 	const report = DayReport.empty(date);
 	report.comparisons.set(firstCode, {
 		timecodeId: firstCode,
-		bekkHours: 1,
-		matchedWorklogs: [{ issueId: issue, date, hoursWorked: 2 }],
+		bekkHours: Hours.of(1),
+		matchedWorklogs: [{ issueId: issue, date, hoursWorked: Hours.of(2) }],
 	});
 	return report;
 };
@@ -35,45 +36,64 @@ describe("planSync", () => {
 		const firstDay = DayReport.empty(monday);
 		firstDay.comparisons.set(firstCode, {
 			timecodeId: firstCode,
-			bekkHours: 5,
-			matchedWorklogs: [{ issueId: issue, date: monday, hoursWorked: 2 }],
+			bekkHours: Hours.of(5),
+			matchedWorklogs: [
+				{ issueId: issue, date: monday, hoursWorked: Hours.of(2) },
+			],
 		});
 		firstDay.comparisons.set(secondCode, {
 			timecodeId: secondCode,
-			bekkHours: 3,
+			bekkHours: Hours.of(3),
 			matchedWorklogs: [],
 		});
 		firstDay.unmanagedEntries.push({
 			timecodeId: 203 as BekkTimecodeId,
 			date: monday,
-			hoursWorked: 7,
+			hoursWorked: Hours.of(7),
 		});
 		const nextDay = DayReport.empty(tuesday);
 		nextDay.comparisons.set(firstCode, {
 			timecodeId: firstCode,
-			bekkHours: 0,
+			bekkHours: Hours.of(0),
 			matchedWorklogs: [
-				{ issueId: issue, date: tuesday, hoursWorked: 1 },
-				{ issueId: issue, date: tuesday, hoursWorked: 2 },
+				{ issueId: issue, date: tuesday, hoursWorked: Hours.of(1) },
+				{ issueId: issue, date: tuesday, hoursWorked: Hours.of(2) },
 			],
 		});
 		nextDay.comparisons.set(secondCode, {
 			timecodeId: secondCode,
-			bekkHours: 1,
-			matchedWorklogs: [{ issueId: issue, date: tuesday, hoursWorked: 1 }],
+			bekkHours: Hours.of(1),
+			matchedWorklogs: [
+				{ issueId: issue, date: tuesday, hoursWorked: Hours.of(1) },
+			],
 		});
 		nextDay.unmatchedJiraWorklogs.push({
 			issueId: issue,
 			date: tuesday,
-			hoursWorked: 4,
+			hoursWorked: Hours.of(4),
 		});
 
 		expect(
 			planSync([firstDay, nextDay], LockDate.of(IsoDate.parse("2025-02-02"))),
 		).toEqual([
-			{ date: monday, timecodeId: firstCode, currentHours: 5, targetHours: 2 },
-			{ date: monday, timecodeId: secondCode, currentHours: 3, targetHours: 0 },
-			{ date: tuesday, timecodeId: firstCode, currentHours: 0, targetHours: 3 },
+			{
+				date: monday,
+				timecodeId: firstCode,
+				currentHours: Hours.of(5),
+				targetHours: Hours.of(2),
+			},
+			{
+				date: monday,
+				timecodeId: secondCode,
+				currentHours: Hours.of(3),
+				targetHours: Hours.of(0),
+			},
+			{
+				date: tuesday,
+				timecodeId: firstCode,
+				currentHours: Hours.of(0),
+				targetHours: Hours.of(3),
+			},
 		]);
 	});
 
@@ -82,7 +102,7 @@ describe("planSync", () => {
 		unmatchedOnly.unmatchedJiraWorklogs.push({
 			issueId: issue,
 			date: monday,
-			hoursWorked: 2,
+			hoursWorked: Hours.of(2),
 		});
 		expect(
 			planSync([unmatchedOnly], LockDate.of(IsoDate.parse("2025-02-02"))),
@@ -102,8 +122,8 @@ describe("planSync", () => {
 			{
 				date: wednesday,
 				timecodeId: firstCode,
-				currentHours: 1,
-				targetHours: 2,
+				currentHours: Hours.of(1),
+				targetHours: Hours.of(2),
 			},
 		]);
 	});
@@ -155,8 +175,8 @@ describe("groupChangesByDate", () => {
 	const change = (date: IsoDate, timecodeId: number): ProposedChange => ({
 		date,
 		timecodeId: timecodeId as BekkTimecodeId,
-		currentHours: 0,
-		targetHours: 1,
+		currentHours: Hours.of(0),
+		targetHours: Hours.of(1),
 	});
 
 	test("groups by day in order of first appearance", () => {

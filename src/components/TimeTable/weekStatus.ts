@@ -1,3 +1,4 @@
+import { Hours } from "../../date-time/Hours";
 import type { IsoDate } from "../../date-time/IsoWeek";
 import { LockDate } from "../../reconciliation/entities";
 import { DayReport } from "../../reconciliation/entities";
@@ -23,7 +24,7 @@ export type DayStatus =
 
 export interface WeekStatus {
 	/** Bekk hours on all timecodes that week. */
-	bekkHours: number;
+	bekkHours: Hours;
 	days: Partial<Record<IsoDate, DayStatus>>;
 	/** Days `planSync` will change. */
 	daysToSync: number;
@@ -35,10 +36,14 @@ export interface WeekStatus {
 }
 
 const bekkHoursOf = (report: DayReport) =>
-	Array.from(report.comparisons.values()).reduce(
-		(sum, comparison) => sum + comparison.bekkHours,
-		0,
-	) + report.unmanagedEntries.reduce((sum, work) => sum + work.hoursWorked, 0);
+	Hours.add(
+		Hours.sum(
+			Array.from(report.comparisons.values()).map(
+				(comparison) => comparison.bekkHours,
+			),
+		),
+		Hours.sum(report.unmanagedEntries.map((work) => work.hoursWorked)),
+	);
 
 const hasHours = (report: DayReport) =>
 	report.unmanagedEntries.some((work) => work.hoursWorked !== 0) ||
@@ -78,7 +83,7 @@ export function toWeekStatus(
 	}
 	const statuses = Object.values(days);
 	return {
-		bekkHours: reports.reduce((sum, report) => sum + bekkHoursOf(report), 0),
+		bekkHours: Hours.sum(reports.map(bekkHoursOf)),
 		days,
 		daysToSync: changedDays.size,
 		daysInSync: statuses.filter((status) => status === "inSync").length,

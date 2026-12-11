@@ -1,3 +1,4 @@
+import { Hours } from "../date-time/Hours";
 import { IsoDate, IsoMonth, IsoWeek } from "../date-time/IsoWeek";
 import {
 	fakeBekkEntries,
@@ -199,19 +200,28 @@ export function createFakeStore({
 		},
 		overtimeSummary: (month) => {
 			const clearing = [7, 12].includes(IsoMonth.toParts(month).month)
-				? { halfYearClearing: { payoutHours: 2, deletedHours: 0 } }
+				? {
+						halfYearClearing: {
+							payoutHours: Hours.of(2),
+							deletedHours: Hours.of(0),
+						},
+					}
 				: {};
 			return {
 				month,
 				...overtimeWeeks(month),
-				flexBalanceHours: -0.5,
-				overtimeHours: 9.5,
+				flexBalanceHours: Hours.of(-0.5),
+				overtimeHours: Hours.of(9.5),
 				...(signedMonths.has(month)
-					? { mandatoryPayout: 0, mandatoryFlex: 0, allocatable: 0 }
+					? {
+							mandatoryPayout: Hours.of(0),
+							mandatoryFlex: Hours.of(0),
+							allocatable: Hours.of(0),
+						}
 					: {
-							mandatoryPayout: 1.5,
-							mandatoryFlex: 0.5,
-							allocatable: 7.5,
+							mandatoryPayout: Hours.of(1.5),
+							mandatoryFlex: Hours.of(0.5),
+							allocatable: Hours.of(7.5),
 							...clearing,
 						}),
 			};

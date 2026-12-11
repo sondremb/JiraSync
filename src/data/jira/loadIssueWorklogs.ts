@@ -1,3 +1,4 @@
+import { Hours } from "../../date-time/Hours";
 import { IsoDate } from "../../date-time/IsoWeek";
 import { JiraIssueId, JiraWorklog } from "../../reconciliation/entities";
 import { jiraClient } from "./jiraclient";
@@ -87,6 +88,6 @@ function mapWorklog(entry: Worklog, issueId: JiraIssueId) {
 	return {
 		authorId: entry.author.accountId,
 		date: IsoDate.fromDate(instant),
-		hoursWorked: seconds / 3600,
+		hoursWorked: Hours.fromSeconds(seconds),
 	};
 }
