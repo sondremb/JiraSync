@@ -19,7 +19,7 @@ function RouteComponent() {
 				Du har nå logget ut
 			</Heading>
 			<Paragraph>
-				Klikk her for å <Link href={jiraLoginHref}>logge inn igjen</Link>
+				Klikk her for å <Link href={jiraLoginHref("/")}>logge inn igjen</Link>
 			</Paragraph>
 		</Page>
 	);
