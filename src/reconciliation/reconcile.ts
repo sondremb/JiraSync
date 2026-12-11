@@ -1,3 +1,4 @@
+import { Hours } from "../date-time/Hours";
 import { IsoDate } from "../date-time/IsoWeek";
 import { groupBy, unique } from "../Utils/arrayUtils";
 import { LoadJiraWorklogs, LoadPolicy, LoadBekkEntries } from "./contracts";
@@ -92,7 +93,7 @@ function createDayReport(
 			return;
 		}
 		const comparison = getOrCreateComparison(report, work.timecodeId);
-		comparison.bekkHours += work.hoursWorked;
+		comparison.bekkHours = Hours.add(comparison.bekkHours, work.hoursWorked);
 	});
 
 	jiraWork.forEach((work) => {

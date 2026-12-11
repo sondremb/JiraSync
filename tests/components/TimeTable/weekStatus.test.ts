@@ -1,3 +1,4 @@
+import { Hours } from "../../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate, IsoWeek } from "../../../src/date-time/IsoWeek";
 import {
@@ -19,9 +20,9 @@ const managed = (date: IsoDate, bekkHours: number, jiraHours: number) => {
 	const report = DayReport.empty(date);
 	report.comparisons.set(timecode, {
 		timecodeId: timecode,
-		bekkHours: bekkHours,
+		bekkHours: Hours.of(bekkHours),
 		matchedWorklogs: jiraHours
-			? [{ issueId: issue, date, hoursWorked: jiraHours }]
+			? [{ issueId: issue, date, hoursWorked: Hours.of(jiraHours) }]
 			: [],
 	});
 	return report;
@@ -29,7 +30,11 @@ const managed = (date: IsoDate, bekkHours: number, jiraHours: number) => {
 
 const unmatched = (date: IsoDate) => {
 	const report = managed(date, 7.5, 7.5);
-	report.unmatchedJiraWorklogs.push({ issueId: issue, date, hoursWorked: 1 });
+	report.unmatchedJiraWorklogs.push({
+		issueId: issue,
+		date,
+		hoursWorked: Hours.of(1),
+	});
 	return report;
 };
 
@@ -78,8 +83,10 @@ describe("toWeekStatus", () => {
 		const report = unmatched(monday);
 		report.comparisons.set(timecode, {
 			timecodeId: timecode,
-			bekkHours: 0,
-			matchedWorklogs: [{ issueId: issue, date: monday, hoursWorked: 3 }],
+			bekkHours: Hours.of(0),
+			matchedWorklogs: [
+				{ issueId: issue, date: monday, hoursWorked: Hours.of(3) },
+			],
 		});
 		const status = toWeekStatus([report], beforeWeek);
 		expect(status.days[monday]).toBe("unmatched");
@@ -91,7 +98,7 @@ describe("toWeekStatus", () => {
 		report.unmanagedEntries.push({
 			timecodeId: 202 as BekkTimecodeId,
 			date: monday,
-			hoursWorked: 2.5,
+			hoursWorked: Hours.of(2.5),
 		});
 		expect(toWeekStatus([report], beforeWeek).bekkHours).toBe(3.5);
 	});

@@ -1,3 +1,4 @@
+import { Hours } from "../date-time/Hours";
 import { IsoDate, IsoWeek } from "../date-time/IsoWeek";
 import { Brand } from "../Utils/brandedTypes";
 
@@ -5,14 +6,14 @@ export type JiraIssueId = Brand<number, "jiraIssueId">;
 export interface JiraWorklog {
 	issueId: JiraIssueId;
 	date: IsoDate;
-	hoursWorked: number;
+	hoursWorked: Hours;
 }
 
 export type BekkTimecodeId = Brand<number, "bekkTimecodeId">;
 export interface BekkEntry {
 	timecodeId: BekkTimecodeId;
 	date: IsoDate;
-	hoursWorked: number;
+	hoursWorked: Hours;
 }
 
 export type JiraMatchResult = Map<JiraIssueId, IssueMatchResult>;
@@ -23,21 +24,20 @@ export type IssueMatchResult =
 
 export interface ManagedTimecodeDayComparison {
 	timecodeId: BekkTimecodeId;
-	bekkHours: number;
+	bekkHours: Hours;
 	matchedWorklogs: JiraWorklog[];
 }
 export const ManagedTimecodeDayComparison = {
 	empty(timecodeId: BekkTimecodeId): ManagedTimecodeDayComparison {
 		return {
 			timecodeId,
-			bekkHours: 0,
+			bekkHours: Hours.zero,
 			matchedWorklogs: [],
 		};
 	},
-	jiraHoursWorked(comparison: ManagedTimecodeDayComparison): number {
-		return comparison.matchedWorklogs.reduce(
-			(sum, jiraWork) => sum + jiraWork.hoursWorked,
-			0,
+	jiraHoursWorked(comparison: ManagedTimecodeDayComparison): Hours {
+		return Hours.sum(
+			comparison.matchedWorklogs.map((jiraWork) => jiraWork.hoursWorked),
 		);
 	},
 	isInSync(comparison: ManagedTimecodeDayComparison): boolean {

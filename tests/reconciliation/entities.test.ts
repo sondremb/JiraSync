@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate, IsoWeek } from "../../src/date-time/IsoWeek";
 import {
@@ -15,21 +16,21 @@ const timecode = 201 as BekkTimecodeId;
 const otherTimecode = 202 as BekkTimecodeId;
 
 function work(hoursWorked: number): JiraWorklog {
-	return { issueId: issue, date, hoursWorked };
+	return { issueId: issue, date, hoursWorked: Hours.of(hoursWorked) };
 }
 
 describe("ManagedTimecodeDayComparison", () => {
 	test("compares Bekk hours against the sum of all mapped Jira worklogs", () => {
 		const comparison = {
 			timecodeId: timecode,
-			bekkHours: 3,
+			bekkHours: Hours.of(3),
 			matchedWorklogs: [work(1), work(2)],
 		};
 
 		expect(ManagedTimecodeDayComparison.jiraHoursWorked(comparison)).toBe(3);
 		expect(ManagedTimecodeDayComparison.isInSync(comparison)).toBe(true);
 
-		comparison.bekkHours = 2;
+		comparison.bekkHours = Hours.of(2);
 		expect(ManagedTimecodeDayComparison.isInSync(comparison)).toBe(false);
 	});
 });
@@ -39,12 +40,12 @@ describe("DayReport.isInSync", () => {
 		const report = DayReport.empty(date);
 		report.comparisons.set(timecode, {
 			timecodeId: timecode,
-			bekkHours: 2,
+			bekkHours: Hours.of(2),
 			matchedWorklogs: [work(2)],
 		});
 		report.comparisons.set(otherTimecode, {
 			timecodeId: otherTimecode,
-			bekkHours: 1,
+			bekkHours: Hours.of(1),
 			matchedWorklogs: [work(2)],
 		});
 
@@ -63,7 +64,7 @@ describe("DayReport.isInSync", () => {
 		report.unmanagedEntries.push({
 			timecodeId: otherTimecode,
 			date,
-			hoursWorked: 4,
+			hoursWorked: Hours.of(4),
 		});
 
 		expect(DayReport.isInSync(report)).toBe(true);

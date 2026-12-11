@@ -1,3 +1,4 @@
+import { Hours } from "../../src/date-time/Hours";
 import { describe, expect, test, vi } from "vitest";
 import { IsoDate } from "../../src/date-time/IsoWeek";
 import type { BekkTimecodeId } from "../../src/reconciliation/entities";
@@ -8,20 +9,20 @@ const changes = [
 	{
 		date,
 		timecodeId: 201 as BekkTimecodeId,
-		currentHours: 1,
-		targetHours: 2,
+		currentHours: Hours.of(1),
+		targetHours: Hours.of(2),
 	},
 	{
 		date,
 		timecodeId: 202 as BekkTimecodeId,
-		currentHours: 3,
-		targetHours: 0,
+		currentHours: Hours.of(3),
+		targetHours: Hours.of(0),
 	},
 	{
 		date,
 		timecodeId: 203 as BekkTimecodeId,
-		currentHours: 0,
-		targetHours: 4,
+		currentHours: Hours.of(0),
+		targetHours: Hours.of(4),
 	},
 ];
 

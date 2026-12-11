@@ -11,6 +11,7 @@ import {
 	Paragraph,
 	Spinner,
 } from "@digdir/designsystemet-react";
+import { Hours } from "../date-time/Hours";
 import { formatHours, type IsoMonth } from "../date-time/IsoWeek";
 import { useOvertimeSummary } from "../data/useOvertimeSummary";
 import {
@@ -169,7 +170,7 @@ const OvertimeSigningForm: React.FC<
 						onChange={(event) =>
 							setChoice({
 								kind: "split",
-								flexHours: Number(event.target.value),
+								flexHours: Hours.of(Number(event.target.value)),
 							})
 						}
 					/>

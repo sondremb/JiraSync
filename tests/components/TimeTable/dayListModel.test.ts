@@ -1,3 +1,4 @@
+import { Hours } from "../../../src/date-time/Hours";
 import { describe, expect, test } from "vitest";
 import { IsoDate, IsoWeek } from "../../../src/date-time/IsoWeek";
 import {
@@ -35,9 +36,15 @@ const addManaged = (
 ) => {
 	report.comparisons.set(timecode(id), {
 		timecodeId: timecode(id),
-		bekkHours: bekkHours,
+		bekkHours: Hours.of(bekkHours),
 		matchedWorklogs: jiraHours
-			? [{ issueId: issue, date: report.date, hoursWorked: jiraHours }]
+			? [
+					{
+						issueId: issue,
+						date: report.date,
+						hoursWorked: Hours.of(jiraHours),
+					},
+				]
 			: [],
 	});
 };
@@ -46,7 +53,7 @@ const addUnmanaged = (report: DayReport, id: number, hours: number) => {
 	report.unmanagedEntries.push({
 		timecodeId: timecode(id),
 		date: report.date,
-		hoursWorked: hours,
+		hoursWorked: Hours.of(hours),
 	});
 };
 
@@ -113,7 +120,7 @@ describe("toDayList", () => {
 			reportOn(reports, saturday).unmatchedJiraWorklogs.push({
 				issueId: issue,
 				date: saturday,
-				hoursWorked: 1,
+				hoursWorked: Hours.of(1),
 			});
 			expect(toDayList(reports, beforeWeek).items).toHaveLength(7);
 		});
@@ -164,16 +171,16 @@ describe("toDayList", () => {
 		const other = 102 as JiraIssueId;
 		const reports = emptyWeek();
 		reportOn(reports, monday).unmatchedJiraWorklogs.push(
-			{ issueId: other, date: monday, hoursWorked: 1 },
-			{ issueId: issue, date: monday, hoursWorked: 2 },
-			{ issueId: issue, date: monday, hoursWorked: 0.5 },
+			{ issueId: other, date: monday, hoursWorked: Hours.of(1) },
+			{ issueId: issue, date: monday, hoursWorked: Hours.of(2) },
+			{ issueId: issue, date: monday, hoursWorked: Hours.of(0.5) },
 		);
 		const list = toDayList(reports, beforeWeek);
 		const day = dayAt(list, monday);
 		expect(day.lines).toEqual([]);
 		expect(day.unmatched).toEqual([
-			{ issueId: issue, jiraHours: 2.5 },
-			{ issueId: other, jiraHours: 1 },
+			{ issueId: issue, jiraHours: Hours.of(2.5) },
+			{ issueId: other, jiraHours: Hours.of(1) },
 		]);
 		expect(day.bekkHours).toBe(0);
 		expect(dayAt(list, tuesday).unmatched).toEqual([]);
@@ -186,8 +193,8 @@ describe("toDayList", () => {
 			{
 				id: timecode(201),
 				managed: true,
-				bekkHours: 5,
-				jiraHours: 7.5,
+				bekkHours: Hours.of(5),
+				jiraHours: Hours.of(7.5),
 				state: "willChange",
 			},
 		]);
