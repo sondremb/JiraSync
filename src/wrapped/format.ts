@@ -1,3 +1,4 @@
+import { Hours } from "../date-time/Hours";
 import { IsoDate, formatHours } from "../date-time/IsoWeek";
 import { nb } from "date-fns/locale/nb";
 
@@ -12,7 +13,7 @@ export const plural = (count: number, one: string, many: string) =>
 
 /** Hours rounded to the half hour, with a decimal comma: "1 482,5". */
 export const roundHours = (hours: number) =>
-	formatHours(Math.round(hours * 2) / 2);
+	formatHours(Hours.of(Math.round(hours * 2) / 2));
 export const hoursText = (hours: number) =>
 	`${roundHours(hours)} ${Math.round(hours * 2) / 2 === 1 ? "time" : "timer"}`;
 /** An average, to one decimal: "7,4". */
