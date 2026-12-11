@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import {
+	maxLoginFlowLength,
 	parseLoginFlow,
 	serializeLoginFlow,
 } from "../../src/backend/loginFlow";
@@ -15,6 +16,15 @@ describe("login flow cookie", () => {
 			codeVerifier: "abc",
 			next: "//evil.com",
 		});
+		expect(parseLoginFlow(value)).toEqual({ codeVerifier: "abc", next: "/" });
+	});
+
+	test("drops a next too long for the cookie, keeping the verifier", () => {
+		const next = `/policy/new?from=${"æ".repeat(maxLoginFlowLength)}`;
+		const value = serializeLoginFlow({ codeVerifier: "abc", next });
+		expect(encodeURIComponent(value).length).toBeLessThanOrEqual(
+			maxLoginFlowLength,
+		);
 		expect(parseLoginFlow(value)).toEqual({ codeVerifier: "abc", next: "/" });
 	});
 

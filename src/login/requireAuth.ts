@@ -11,12 +11,16 @@ export async function requireAuth({
 }) {
 	const authResult = await context.auth.getAccessToken();
 	if (authResult.kind === "unauthenticated") {
-		// The login returns to the page the user opened (see docs/authentication.md).
-		throw redirect({
-			to: "/login",
-			search: location.href === "/" ? {} : { next: location.href },
-		});
+		throw redirect({ to: "/login", search: loginSearch(location.href) });
 	} else if (authResult.kind === "error") {
 		throw redirect({ to: "/error" });
 	}
+}
+
+/**
+ * The `/login` search that returns to the page the user opened (see
+ * docs/authentication.md). Leaves `next` out for `/`, the default.
+ */
+export function loginSearch(href: string): { next?: string } {
+	return href === "/" ? {} : { next: href };
 }

@@ -74,10 +74,10 @@ A login started from a deep link such as `/policy/new` ends on that page, not on
 
 1. `requireAuth` (`src/login/requireAuth.ts`), the `beforeLoad` guard on routes that need a Jira session, redirects to `/login?next=<path, query and hash>`. It leaves `next` out for `/`.
 2. `/login` passes `next` on to the "Logg inn" link, which `jiraLoginHref(next)` (`src/login/jira/loginHref.ts`) builds: `jira-auth-init?next=…`, or `/__fake?login&next=…` against the fake backend.
-3. `jira-auth-init` stores `next` with the PKCE code verifier in one httpOnly cookie, `login_flow`, that lasts 5 minutes (`src/backend/loginFlow.ts`). It is one cookie because the local Netlify runtime sends only one `Set-Cookie` header per function response.
+3. `jira-auth-init` stores `next` with the PKCE code verifier in one httpOnly cookie, `login_flow`, that lasts 5 minutes (`src/backend/loginFlow.ts`). It is one cookie because the local Netlify runtime sends only one `Set-Cookie` header per function response. If a long `next` would make the cookie bigger than `maxLoginFlowLength` (2 KB encoded), `next` falls back to `/`, since browsers drop a cookie over about 4 KB and the verifier with it.
 4. `jira-auth-callback` reads `login_flow` and redirects to `next`.
 
-`next` must be a path on this origin, or it can be used as an open redirect. `safeNext` (`src/login/safeNext.ts`) checks it at each step that reads it from outside (the login link, `jira-auth-init` and `jira-auth-callback`) and turns anything else into `/`: it must start with a single `/` (not `//` or `/\`) and hold no control characters, which browsers drop from URLs.
+`next` must be a path on this origin, or it can be used as an open redirect. `safeNext` (`src/login/safeNext.ts`) checks it at each step that reads it from outside (the login link, `jira-auth-init` and `jira-auth-callback`) and turns anything else into `/`: it must start with a single `/` (not `//` or `/\`) and hold no control characters, which browsers drop from URLs. It also turns away the Netlify functions (`/.netlify/…`) and `/login`, which would log the user out or start the login again.
 
 When the Bekk session is missing too, `BekkEntraLogin` starts the Bekk login on the page the Jira login returned to, and MSAL brings the user back there (see `redirectUri` below).
 

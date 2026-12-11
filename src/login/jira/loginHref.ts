@@ -8,8 +8,13 @@ import { jiraAuthPaths } from "./authPaths";
  * mode the dev-only entry page logs back in.
  */
 export function jiraLoginHref(next: string | undefined): string {
+	return buildJiraLoginHref(next, isFakeBackend);
+}
+
+export function buildJiraLoginHref(
+	next: string | undefined,
+	fake: boolean,
+): string {
 	const query = `next=${encodeURIComponent(safeNext(next))}`;
-	return isFakeBackend
-		? `/__fake?login&${query}`
-		: `${jiraAuthPaths.init}?${query}`;
+	return fake ? `/__fake?login&${query}` : `${jiraAuthPaths.init}?${query}`;
 }

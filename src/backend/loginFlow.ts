@@ -11,8 +11,18 @@ export type LoginFlow = {
 	next: string;
 };
 
+/**
+ * Longest cookie value to set, encoded. Browsers drop cookies over about 4 KB,
+ * and with it the code verifier, which fails the login.
+ */
+export const maxLoginFlowLength = 2048;
+
+/** Falls back to `next: "/"` when a long `next` would make the cookie too big. */
 export function serializeLoginFlow(flow: LoginFlow): string {
-	return JSON.stringify(flow);
+	const value = JSON.stringify(flow);
+	return encodeURIComponent(value).length <= maxLoginFlowLength
+		? value
+		: JSON.stringify({ ...flow, next: "/" });
 }
 
 /**
