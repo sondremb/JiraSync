@@ -8,9 +8,12 @@ import styles from "./login.module.css";
 
 export const Route = createFileRoute("/login")({
 	component: RouteComponent,
+	validateSearch: (search: Record<string, unknown>): { next?: string } =>
+		typeof search.next === "string" ? { next: search.next } : {},
 });
 
 function RouteComponent() {
+	const { next } = Route.useSearch();
 	return (
 		<Page>
 			<Heading level={1} data-size="xl">
@@ -23,7 +26,7 @@ function RouteComponent() {
 					alt=""
 				/>
 				<Button asChild>
-					<a href={jiraLoginHref}>Logg inn</a>
+					<a href={jiraLoginHref(next)}>Logg inn</a>
 				</Button>
 			</div>
 		</Page>

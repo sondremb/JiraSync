@@ -20,5 +20,6 @@ export async function getOpenidClientConfig(): Promise<client.Configuration> {
 
 export const cookieNames = {
 	refreshToken: "refresh_token",
-	codeVerifier: "code_verifier",
+	/** The PKCE code verifier and the page to return to, see `loginFlow.ts`. */
+	loginFlow: "login_flow",
 };

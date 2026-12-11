@@ -1,3 +1,4 @@
+import { safeNext } from "../login/safeNext";
 import type { KeyValueStorage } from "../Utils/safeStorage";
 
 /**
@@ -91,20 +92,14 @@ export function resolveFakeEntry(
 		ok: true,
 		settings,
 		resetScenario,
-		next: safeNext(params.get("next")),
+		next: productNext(params.get("next")),
 	};
 }
 
-function safeNext(next: string | null): string {
-	// A single leading slash keeps it on this origin; "//" and "/\" would leave it.
-	if (
-		next === null ||
-		!/^\/(?![/\\])/.test(next) ||
-		next.startsWith("/__fake")
-	) {
-		return "/";
-	}
-	return next;
+/** Like `safeNext`, but never back to the entry page itself. */
+function productNext(next: string | null): string {
+	const safe = safeNext(next);
+	return safe.startsWith("/__fake") ? "/" : safe;
 }
 
 function isScenario(value: unknown): value is FakeScenario {
