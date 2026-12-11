@@ -1,4 +1,5 @@
 import type { JiraIssueKey } from "../data/issue";
+import { Hours } from "../date-time/Hours";
 import {
 	IsoDate,
 	IsoMonth,
@@ -21,34 +22,34 @@ export interface IssueRef {
 export interface ProjectHours {
 	key: string;
 	name: string;
-	hours: number;
+	hours: Hours;
 	/** Of the total hours, 0–1. */
 	share: number;
 }
 
 export interface WeekdayHours {
-	hours: number;
+	hours: Hours;
 	/** Distinct days on this weekday with a worklog. */
 	days: number;
 }
 
 export interface WrappedStats {
 	year: number;
-	totalHours: number;
+	totalHours: Hours;
 	/** Distinct days with a worklog. */
 	daysLogged: number;
 	/** Hours per day, for the days with a worklog, earliest first. */
-	dailyHours: { date: IsoDate; hours: number }[];
+	dailyHours: { date: IsoDate; hours: Hours }[];
 	/** The five issues with the most hours, most first. `share` is of the total hours, 0–1. */
-	topIssues: (IssueRef & { hours: number; share: number })[];
+	topIssues: (IssueRef & { hours: Hours; share: number })[];
 	/** Every project with hours, most first. */
 	projects: ProjectHours[];
-	busiestWeek: { week: IsoWeek; hours: number } | null;
-	busiestMonth: { month: IsoMonth; hours: number } | null;
+	busiestWeek: { week: IsoWeek; hours: Hours } | null;
+	busiestMonth: { month: IsoMonth; hours: Hours } | null;
 	/** Monday first: index 0 is Monday, 6 is Sunday. */
 	weekdays: WeekdayHours[];
 	/** The day with the most hours. */
-	longestDay: { date: IsoDate; hours: number } | null;
+	longestDay: { date: IsoDate; hours: Hours } | null;
 	/** The shortest worklog. */
 	smallestWorklog: (IssueRef & { minutes: number }) | null;
 	/**
@@ -136,9 +137,9 @@ export function computeStats(
 			...log,
 			date: IsoDate.fromDate(new Date(log.started)),
 			loggedOn: IsoDate.fromDate(new Date(log.created)),
-			hours: log.seconds / 3600,
+			hours: Hours.fromSeconds(log.seconds),
 		}));
-	const totalHours = sum(worklogs.map((log) => log.hours));
+	const totalHours = Hours.sum(worklogs.map((log) => log.hours));
 
 	const topIssues = ranked(
 		sumBy(worklogs, (log) => log.issueId),
@@ -171,7 +172,7 @@ export function computeStats(
 			(log) => IsoDate.weekday(log.date) === weekday,
 		);
 		return {
-			hours: sum(logs.map((log) => log.hours)),
+			hours: Hours.sum(logs.map((log) => log.hours)),
 			days: new Set(logs.map((log) => log.date)).size,
 		};
 	});
@@ -214,13 +215,16 @@ function sum(values: number[]): number {
 	return values.reduce((total, value) => total + value, 0);
 }
 
-function sumBy<T extends { hours: number }>(
+function sumBy<T extends { hours: Hours }>(
 	items: T[],
 	key: (item: T) => string,
-): Map<string, number> {
-	const totals = new Map<string, number>();
+): Map<string, Hours> {
+	const totals = new Map<string, Hours>();
 	for (const item of items) {
-		totals.set(key(item), (totals.get(key(item)) ?? 0) + item.hours);
+		totals.set(
+			key(item),
+			Hours.add(totals.get(key(item)) ?? Hours.zero, item.hours),
+		);
 	}
 	return totals;
 }
@@ -230,10 +234,10 @@ export const compareKeys = (a: string, b: string) =>
 	a.localeCompare(b, "en", { numeric: true });
 
 /** Entries highest first, ties going to the lowest sort key. */
-function ranked(
-	totals: Map<string, number>,
+function ranked<N extends number>(
+	totals: Map<string, N>,
 	sortKey: (id: string) => string,
-): [string, number][] {
+): [string, N][] {
 	return [...totals].sort(
 		(a, b) => b[1] - a[1] || compareKeys(sortKey(a[0]), sortKey(b[0])),
 	);
@@ -271,13 +275,13 @@ function timeOfDay(instant: string) {
 type DatedWorklog = RawWorklog & {
 	date: IsoDate;
 	loggedOn: IsoDate;
-	hours: number;
+	hours: Hours;
 };
 
 /** Stats from the employee's worklogs alone. Ties go to the earliest worklog. */
 function worklogStats(
 	worklogs: DatedWorklog[],
-	totalHours: number,
+	totalHours: Hours,
 	ref: (issueId: string) => IssueRef,
 ): Pick<
 	WrappedStats,
@@ -301,7 +305,7 @@ function worklogStats(
 	let latest: { log: DatedWorklog; time: string; lateness: number } | null =
 		null;
 	let hindsight: { log: DatedWorklog; days: number } | null = null;
-	let mondayMorningHours = 0;
+	let mondayMorningHours = Hours.zero;
 	for (const log of byStart) {
 		if (
 			log.seconds > 0 &&
@@ -317,7 +321,8 @@ function worklogStats(
 		const morning =
 			logged.hours >= dayStartsAtHour && logged.hours < morningEndsAtHour;
 		if (!morning || days <= 0) continue;
-		if (IsoDate.weekday(log.loggedOn) === 1) mondayMorningHours += log.hours;
+		if (IsoDate.weekday(log.loggedOn) === 1)
+			mondayMorningHours = Hours.add(mondayMorningHours, log.hours);
 	}
 
 	const lastWorked = new Map<string, IsoDate>();

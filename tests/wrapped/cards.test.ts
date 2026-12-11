@@ -1,5 +1,6 @@
 import type { JiraIssueKey } from "../../src/data/issue";
 import { describe, expect, test } from "vitest";
+import { Hours } from "../../src/date-time/Hours";
 import type { IsoDate, IsoWeek } from "../../src/date-time/IsoWeek";
 import {
 	formatDuration,
@@ -30,15 +31,19 @@ describe("formatDuration", () => {
 
 describe("hoursUnitLine", () => {
 	test("picks a unit by the hours, so colleagues get different ones", () => {
-		const lines = [1440, 1441, 1442].map(hoursUnitLine);
+		const lines = [1440, 1441, 1442].map((hours) =>
+			hoursUnitLine(Hours.of(hours)),
+		);
 		expect(new Set(lines).size).toBe(3);
 		expect(lines[0]).toContain("60 døgn");
 	});
 
 	test("skips units the year doesn't fill twice", () => {
 		// 16 hours: only Oslo–Bergen fits twice
-		expect(hoursUnitLine(16)).toContain("Oslo–Bergen med toget 2 ganger");
-		expect(hoursUnitLine(10)).toBeNull();
+		expect(hoursUnitLine(Hours.of(16))).toContain(
+			"Oslo–Bergen med toget 2 ganger",
+		);
+		expect(hoursUnitLine(Hours.of(10))).toBeNull();
 	});
 });
 
@@ -56,7 +61,7 @@ test.each([
 /** Monday to Sunday, `days` days each at `averages` hours. */
 const week = (averages: number[], days = 40) =>
 	averages.map((average) => ({
-		hours: average * (average > 0 ? days : 0),
+		hours: Hours.of(average * (average > 0 ? days : 0)),
 		days: average > 0 ? days : 0,
 	}));
 
@@ -67,7 +72,7 @@ test("a short Friday gets a line, an ordinary one doesn't", () => {
 	expect(fridayLine(week([7.5, 7.5, 7.5, 7.5, 7.4, 0, 0]))).toBeNull();
 	// A weekday logged on too few days has no average
 	const rare = week([7.5, 7.5, 7.5, 7.5, 0, 0, 0]);
-	rare[4] = { hours: 2, days: 1 };
+	rare[4] = { hours: Hours.of(2), days: 1 };
 	expect(fridayLine(rare)).toBeNull();
 });
 
@@ -80,7 +85,7 @@ describe("the year heatmap", () => {
 		[9, 3],
 		[10, 4],
 	])("%d hours is level %d", (hours, level) => {
-		expect(heatLevel(hours)).toBe(level);
+		expect(heatLevel(Hours.of(hours))).toBe(level);
 	});
 
 	const heatmap = (generatedOn: string) =>
@@ -88,10 +93,10 @@ describe("the year heatmap", () => {
 			{
 				year: 2026,
 				dailyHours: [
-					{ date: "2026-01-01" as IsoDate, hours: 7.5 },
-					{ date: "2026-05-12" as IsoDate, hours: 11 },
+					{ date: "2026-01-01" as IsoDate, hours: Hours.of(7.5) },
+					{ date: "2026-05-12" as IsoDate, hours: Hours.of(11) },
 				],
-				busiestWeek: { week: "2026-W20" as IsoWeek, hours: 50 },
+				busiestWeek: { week: "2026-W20" as IsoWeek, hours: Hours.of(50) },
 			},
 			generatedOn as IsoDate,
 		);
@@ -154,13 +159,13 @@ const card = (stats: WrappedStats, id: string) =>
 const issueHours = (key: string, hours: number, share: number) => ({
 	key: key as JiraIssueKey,
 	summary: `Summary of ${key}`,
-	hours,
+	hours: Hours.of(hours),
 	share,
 });
 const project = (key: string, share: number) => ({
 	key,
 	name: `Project ${key}`,
-	hours: share * 1000,
+	hours: Hours.of(share * 1000),
 	share,
 });
 
@@ -180,7 +185,7 @@ describe("wrappedCards", () => {
 	test("one project is a line on the hours card, two get a card", () => {
 		const one = {
 			...emptyYear,
-			totalHours: 1000,
+			totalHours: Hours.of(1000),
 			daysLogged: 150,
 			projects: [project("PASP", 1)],
 		};
@@ -228,7 +233,7 @@ describe("wrappedCards", () => {
 		const saturday = {
 			...emptyYear,
 			weekdays: emptyYear.weekdays.map((day, index) =>
-				index === 5 ? { hours: 2, days: 1 } : day,
+				index === 5 ? { hours: Hours.of(2), days: 1 } : day,
 			),
 		};
 		expect(ids(saturday)).toContain("after-hours");
@@ -263,9 +268,12 @@ describe("wrappedCards", () => {
 			card(
 				{
 					...emptyYear,
-					totalHours: 1000,
+					totalHours: Hours.of(1000),
 					daysLogged: 150,
-					longestDay: { date: "2026-03-14" as IsoDate, hours: dayHours },
+					longestDay: {
+						date: "2026-03-14" as IsoDate,
+						hours: Hours.of(dayHours),
+					},
 					smallestWorklog: {
 						key: "PASP-1" as JiraIssueKey,
 						summary: "",
@@ -397,7 +405,7 @@ describe("wrappedCards", () => {
 
 		const busy = {
 			...emptyYear,
-			busiestWeek: { week: "2026-W37" as IsoWeek, hours: 50 },
+			busiestWeek: { week: "2026-W37" as IsoWeek, hours: Hours.of(50) },
 			cardio: { moves: 12, mostMoved: null },
 		};
 		const outro = wrappedCards(busy, today).at(-1);

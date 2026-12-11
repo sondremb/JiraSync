@@ -1,3 +1,4 @@
+import { Hours } from "../date-time/Hours";
 import { IsoDate, IsoMonth, IsoWeek } from "../date-time/IsoWeek";
 import { nb } from "date-fns/locale/nb";
 import type { WeekdayHours, WrappedStats } from "./computeStats";
@@ -107,36 +108,36 @@ export function formatDuration(milliseconds: number): string {
  * Silly units for the year's hours. Each person gets one, picked by their
  * hours, so colleagues comparing cards see different ones. Inside jokes go here.
  */
-export const hourUnits: { hours: number; line: (count: string) => string }[] = [
-	{ hours: 24, line: (n) => `Det er ${n} døgn. Uten pauser.` },
+export const hourUnits: { hours: Hours; line: (count: string) => string }[] = [
+	{ hours: Hours.of(24), line: (n) => `Det er ${n} døgn. Uten pauser.` },
 	{
 		// The extended trilogy: 228 + 235 + 263 minutes.
-		hours: 726 / 60,
+		hours: Hours.of(726 / 60),
 		line: (n) =>
 			`Nok til å se Ringenes Herre ${n} ganger. Extended Edition, så klart.`,
 	},
 	{
 		// NRK's slow TV from 2011: 134 hours and 42 minutes.
-		hours: 134.7,
+		hours: Hours.of(134.7),
 		line: (n) =>
 			`Eller «Hurtigruten minutt for minutt» ${n} ganger. Bergen–Kirkenes, om og om igjen.`,
 	},
 	{
 		// Bergensbanen, Oslo S to Bergen: about seven hours.
-		hours: 7,
+		hours: Hours.of(7),
 		line: (n) =>
 			`Eller Oslo–Bergen med toget ${n} ganger. Finse i alle årstider.`,
 	},
 	{
 		// Oslo–Tokyo with one stop: about 16 hours each way.
-		hours: 32,
+		hours: Hours.of(32),
 		line: (n) =>
 			`Eller tur-retur Oslo–Tokyo ${n} ganger. Med mellomlanding, uten jetlag.`,
 	},
 ];
 
 /** The hours in one of `hourUnits`, at least twice over. Null for a year too short for any. */
-export function hoursUnitLine(totalHours: number): string | null {
+export function hoursUnitLine(totalHours: Hours): string | null {
 	const fitting = hourUnits.filter((unit) => totalHours / unit.hours >= 2);
 	if (fitting.length === 0) return null;
 	const unit = fitting[Math.floor(totalHours) % fitting.length];
@@ -221,9 +222,9 @@ function intro(stats: WrappedStats): StoryCard {
 }
 
 /** A longest day of more than this many hours gets a note. */
-const longDayHours = 9;
+const longDayHours = Hours.of(9);
 /** A longest day of at least this many hours gets a question. */
-const overtimeDinnerHours = 10;
+const overtimeDinnerHours = Hours.of(10);
 /** A smallest worklog under this many minutes gets a note. */
 const smallWorklogMinutes = 60;
 
@@ -297,7 +298,7 @@ function projects(stats: WrappedStats): StoryCard | null {
 }
 
 /** A day's hours as a heat level: a normal day is 3, a long one 4. */
-export function heatLevel(hours: number): HeatLevel {
+export function heatLevel(hours: Hours): HeatLevel {
 	if (hours <= 0) return 0;
 	if (hours < 4) return 1;
 	if (hours < 7) return 2;
@@ -337,7 +338,7 @@ export function yearHeatmap(
 			busiest: IsoWeek.fromIsoDate(monday) === stats.busiestWeek?.week,
 			days: dates.map((date) =>
 				date.startsWith(prefix) && date <= generatedOn
-					? heatLevel(hours.get(date) ?? 0)
+					? heatLevel(hours.get(date) ?? Hours.zero)
 					: null,
 			),
 		});
@@ -381,7 +382,7 @@ function lateHour(time: string): boolean {
 /** Only with a weekend day or a late logging to show. */
 function afterHours(stats: WrappedStats): StoryCard | null {
 	const [saturdays, sundays] = stats.weekdays.slice(5);
-	const weekendHours = saturdays.hours + sundays.hours;
+	const weekendHours = Hours.add(saturdays.hours, sundays.hours);
 	const late =
 		stats.latestLogging && lateHour(stats.latestLogging.time)
 			? stats.latestLogging

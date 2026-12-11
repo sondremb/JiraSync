@@ -1,5 +1,6 @@
 import type { JiraIssueKey } from "../../src/data/issue";
 import { describe, expect, test } from "vitest";
+import { Hours } from "../../src/date-time/Hours";
 import type { IsoDate } from "../../src/date-time/IsoWeek";
 import { wrappedCards, type StoryCard } from "../../src/wrapped/cards";
 import {
@@ -44,8 +45,8 @@ const away = (comments: number) => ({
 /** Saturdays and Sundays with hours, the rest of the week empty. */
 const weekends = (days: number) => [
 	...ordinary.weekdays.slice(0, 5),
-	{ hours: days * 4, days: Math.ceil(days / 2) },
-	{ hours: days * 4, days: Math.floor(days / 2) },
+	{ hours: Hours.of(days * 4), days: Math.ceil(days / 2) },
+	{ hours: Hours.of(days * 4), days: Math.floor(days / 2) },
 ];
 const lateAt = (time: string) => ({
 	time,
