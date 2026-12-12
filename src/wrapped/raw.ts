@@ -39,9 +39,9 @@ export interface RawIssue {
 	 * status. Which cause is picked is not to be trusted.
 	 */
 	resolutionCause: string | null;
-	/** At most the first 20, as Jira's issue search returns them. */
+	/** Every comment on the issue, from any year. */
 	comments: RawComment[];
-	/** Every comment on the issue, from any year: `comments` stops at 20. */
+	/** How many comments the issue has, from any year. */
 	commentTotal: number;
 }
 

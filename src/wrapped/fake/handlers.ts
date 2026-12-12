@@ -18,6 +18,15 @@ export function wrappedFakeHandlers(
 	const unauthorized = () => new HttpResponse(null, { status: 401 });
 	const projectName = (key: string) =>
 		store.projects().find((p) => p.key === key)?.name ?? key;
+	// Oldest first, as Jira orders them.
+	const commentsOn = (issueId: number) =>
+		year.comments
+			.filter((c) => c.issueId === issueId)
+			.sort((a, b) => a.created.getTime() - b.created.getTime());
+	const toJiraComment = (c: FakeYear["comments"][number]) => ({
+		author: { accountId: c.authorAccountId },
+		created: c.created.toISOString(),
+	});
 
 	return [
 		http.post(
@@ -74,7 +83,7 @@ export function wrappedFakeHandlers(
 				isLast: true,
 				issues: issues.map((issue) => {
 					const extra = yearIssue(issue.id);
-					const comments = year.comments.filter((c) => c.issueId === issue.id);
+					const comments = commentsOn(issue.id);
 					return {
 						id: String(issue.id),
 						key: issue.key,
@@ -93,16 +102,32 @@ export function wrappedFakeHandlers(
 							comment: {
 								total: comments.length,
 								// Like Jira: at most the first 20.
-								comments: comments.slice(0, 20).map((c) => ({
-									author: { accountId: c.authorAccountId },
-									created: c.created.toISOString(),
-								})),
+								comments: comments.slice(0, 20).map(toJiraComment),
 							},
 						},
 					};
 				}),
 			});
 		}),
+
+		http.get(
+			jira("/rest/api/3/issue/:issueId/comment"),
+			({ request, params }) => {
+				if (!isAuthorized(request)) return unauthorized();
+				const url = new URL(request.url);
+				const startAt = Number(url.searchParams.get("startAt") ?? 0);
+				const maxResults = Number(url.searchParams.get("maxResults") ?? 5000);
+				const comments = commentsOn(Number(params.issueId));
+				return HttpResponse.json({
+					startAt,
+					maxResults,
+					total: comments.length,
+					comments: comments
+						.slice(startAt, startAt + maxResults)
+						.map(toJiraComment),
+				});
+			},
+		),
 
 		http.post(jira("/rest/api/3/changelog/bulkfetch"), async ({ request }) => {
 			if (!isAuthorized(request)) return unauthorized();

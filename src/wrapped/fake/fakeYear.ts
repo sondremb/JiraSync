@@ -350,10 +350,11 @@ export function createFakeYear({
 	move("PASX-120", at(0.27), status.inProgress, status.done, colleagueId);
 	move("PASP-27", at(0.5), status.toDo, status.canceled);
 
-	// Comments: PASX-155 is the most discussed.
+	// Comments: PASX-155 is the most discussed, with more than the 20 Jira's
+	// issue search returns.
 	const comments: FakeYearComment[] = [];
 	const commentCounts: [string, number, number][] = [
-		["PASX-155", 6, 9],
+		["PASX-155", 6, 24],
 		["PASX-142", 5, 4],
 		["PASX-93", 4, 5],
 		["PASP-14", 3, 2],

@@ -4,6 +4,7 @@ import { createJiraClient, type JiraClient } from "../data/jira/jiraclient";
 import { loadWorkedIssueIds } from "../data/jira/loadWorkedIssueIds";
 import type {
 	RawChange,
+	RawComment,
 	RawIssue,
 	RawStatus,
 	RawWorklog,
@@ -70,9 +71,12 @@ export async function loadWrappedData(
 		onStep("Leser kommentarene dine…");
 		// Functions can't take functions as arguments, so updatedBy gets the account ID, not currentUser().
 		// The last clause finds issues finished in the year for the Done card, whoever moved them.
-		const issues = await searchIssues(
+		const issues = await completeComments(
 			client,
-			`(worklogAuthor = ${user} AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issue in updatedBy("${accountId}", "${from}", "${to}") OR (assignee = ${user} AND statusCategory = Done AND updated >= "${from}")`,
+			await searchIssues(
+				client,
+				`(worklogAuthor = ${user} AND worklogDate >= "${from}" AND worklogDate <= "${to}") OR issue in updatedBy("${accountId}", "${from}", "${to}") OR (assignee = ${user} AND statusCategory = Done AND updated >= "${from}")`,
+			),
 		);
 
 		onStep("Teller timene dine…");
@@ -195,16 +199,7 @@ async function searchIssues(
 				projectName: fields.project?.name ?? fields.project?.key ?? "",
 				assigneeAccountId: fields.assignee?.accountId ?? null,
 				resolutionCause: fields[resolutionCauseField]?.value ?? null,
-				comments: (fields.comment?.comments ?? []).flatMap((comment) =>
-					comment.author?.accountId && comment.created
-						? [
-								{
-									authorAccountId: comment.author.accountId,
-									created: toInstant(comment.created),
-								},
-							]
-						: [],
-				),
+				comments: toRawComments(fields.comment?.comments ?? []),
 				commentTotal:
 					fields.comment?.total ?? fields.comment?.comments?.length ?? 0,
 			});
@@ -215,6 +210,61 @@ async function searchIssues(
 		if (nextPageToken) seenTokens.add(nextPageToken);
 	} while (nextPageToken);
 	return issues;
+}
+
+function toRawComments(
+	comments: { author?: { accountId?: string }; created?: string }[],
+): RawComment[] {
+	return comments.flatMap((comment) =>
+		comment.author?.accountId && comment.created
+			? [
+					{
+						authorAccountId: comment.author.accountId,
+						created: toInstant(comment.created),
+					},
+				]
+			: [],
+	);
+}
+
+/**
+ * Jira's issue search returns at most 20 comments per issue. Loads every
+ * comment for the issues that have more, so the employee's own comments
+ * past the first 20 count too.
+ */
+export async function completeComments(
+	client: JiraClient,
+	issues: RawIssue[],
+): Promise<RawIssue[]> {
+	return mapPooled(issues, async (issue) =>
+		issue.comments.length < issue.commentTotal
+			? { ...issue, comments: await loadComments(client, issue.id) }
+			: issue,
+	);
+}
+
+async function loadComments(
+	client: JiraClient,
+	issueId: string,
+): Promise<RawComment[]> {
+	const comments: RawComment[] = [];
+	let startAt = 0;
+	for (;;) {
+		const { response, data } = await client.GET(
+			"/rest/api/3/issue/{issueIdOrKey}/comment",
+			{
+				params: {
+					path: { issueIdOrKey: issueId },
+					query: { startAt, maxResults: 100, orderBy: "created" },
+				},
+			},
+		);
+		if (!response.ok || !data?.comments || data.total == null)
+			throw new Error(`Failed to load comments for Jira issue ${issueId}`);
+		comments.push(...toRawComments(data.comments));
+		startAt += data.comments.length;
+		if (startAt >= data.total || data.comments.length === 0) return comments;
+	}
 }
 
 /** Worklogs by anyone that started in the year, in Norway. */
