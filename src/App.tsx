@@ -7,6 +7,7 @@ import {
 import { RulesetBar } from "./components/RulesetBar";
 import { RulesetSelector } from "./components/RulesetSelector";
 import { AnnouncementBanner } from "./announcements/AnnouncementBanner";
+import { WrappedTeaser } from "./wrapped/WrappedTeaser";
 import { useLockDate } from "./data/useLockDate";
 import { useRuleSet } from "./data/useRuleset";
 import { AppBar } from "./layout/AppBar";
@@ -44,6 +45,7 @@ export const App: React.FC = () => {
 	return (
 		<Page header={<AppBar />} tinted>
 			{error && <p role="alert">Kunne ikke hente låsedato: {error.message}</p>}
+			<WrappedTeaser />
 			<AnnouncementBanner />
 			<RulesetBar />
 			{/* Gate on the first load only: a refetch (e.g. after an error, when
