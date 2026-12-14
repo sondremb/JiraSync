@@ -220,7 +220,16 @@ function toRule(rule: DraftRule): Rule {
 	};
 }
 
-/** The text offered for download/copy: one ruleset, ready to paste into `rulesets` in policies.json. */
+/** The downloaded file: one ruleset, ready to paste into `rulesets` in policies.json. */
 export function exportRuleset(ruleset: Ruleset): string {
 	return JSON.stringify(ruleset, null, "\t");
+}
+
+/**
+ * The copied text, pasted into a Slack message: the JSON in a code fence.
+ * Slack keeps a code block verbatim, so the quotes stay straight; outside one
+ * they arrive curly and the JSON no longer parses.
+ */
+export function rulesetMessage(ruleset: Ruleset): string {
+	return "```\n" + exportRuleset(ruleset) + "\n```";
 }

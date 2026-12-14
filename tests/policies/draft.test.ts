@@ -6,6 +6,7 @@ import {
 	exportRuleset,
 	insertRule,
 	moveRule,
+	rulesetMessage,
 	toRuleset,
 	updateMeta,
 	updateRule,
@@ -218,5 +219,26 @@ describe("toRuleset / exportRuleset", () => {
 			],
 		});
 		expect(toRuleset(DraftRuleset.fromRuleset(bundled))).toEqual(bundled);
+	});
+});
+
+describe("rulesetMessage", () => {
+	test("wraps the exported JSON in a code fence, so Slack keeps the quotes straight", () => {
+		const ruleset = loadPolicies({
+			schemaVersion: 1,
+			rulesets: [
+				{
+					id: "x",
+					name: "X",
+					description: "",
+					rules: [{ projectKey: "AAA", timecode: 1 }],
+				},
+			],
+		})[0]!;
+		const message = rulesetMessage(ruleset);
+		expect(message).toBe("```\n" + exportRuleset(ruleset) + "\n```");
+		expect(JSON.parse(message.slice(4, -4))).toEqual(
+			JSON.parse(exportRuleset(ruleset)),
+		);
 	});
 });
