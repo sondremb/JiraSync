@@ -145,6 +145,12 @@
 				},
 				{ "projectKey": "GMS", "timecode": 1003834, "comment": "Forvaltning" }
 			]
+		},
+		{
+			"id": "martine-rules",
+			"name": "Prosjektregel",
+			"description": "For deg som jobber på prosjekt nye prøver",
+			"rules": [{ "projectKey": "NYAPROV", "timecode": 1003612 }]
 		}
 	]
 }
