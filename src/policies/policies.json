@@ -112,7 +112,7 @@
 				},
 				{
 					"projectKey": "HFL",
-					"jql": "parentEpic IN (HFL-7191, HFL-5799)",
+					"jql": "parentEpic IN (HFL-7191)",
 					"timecode": 1002302,
 					"comment": "Brisk forvaltning"
 				},
