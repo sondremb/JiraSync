@@ -5,8 +5,10 @@ import { StatusCode } from "../Utils/statuscode";
 import cookie from "cookie";
 import { cookieNames, getOpenidClientConfig } from "./utils";
 import { jiraAuthPaths } from "../login/jira/authPaths";
+import { safeNext } from "../login/safeNext";
+import { serializeLoginFlow } from "./loginFlow";
 
-export const handler: Handler = async () => {
+export const handler: Handler = async (event) => {
 	const config = await getOpenidClientConfig();
 
 	const selfBaseUrl =
@@ -32,8 +34,11 @@ export const handler: Handler = async () => {
 	const authorizationUrl = client.buildAuthorizationUrl(config, parameters);
 
 	const setCookieHeader = cookie.stringifySetCookie({
-		name: cookieNames.codeVerifier,
-		value: codeVerifier,
+		name: cookieNames.loginFlow,
+		value: serializeLoginFlow({
+			codeVerifier,
+			next: safeNext(event.queryStringParameters?.next),
+		}),
 		httpOnly: true,
 		maxAge: 60 * 5,
 	});

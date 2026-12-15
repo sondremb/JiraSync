@@ -3,12 +3,13 @@ import * as client from "openid-client";
 import { StatusCode } from "../Utils/statuscode";
 import cookie from "cookie";
 import { cookieNames, getOpenidClientConfig } from "./utils";
+import { parseLoginFlow } from "./loginFlow";
 
 export const handler: Handler = async (event) => {
 	const config = await getOpenidClientConfig();
 
 	const cookies = cookie.parseCookie(event.headers.cookie ?? "");
-	const codeVerifier = cookies[cookieNames.codeVerifier];
+	const { codeVerifier, next } = parseLoginFlow(cookies[cookieNames.loginFlow]);
 
 	try {
 		const tokens = await client.authorizationCodeGrant(
@@ -35,7 +36,7 @@ export const handler: Handler = async (event) => {
 					// 90 days, as per https://developer.atlassian.com/cloud/jira/platform/oauth-2-3lo-apps/#use-a-refresh-token-to-get-another-access-token-and-refresh-token-pair
 					maxAge: 60 * 60 * 24 * 90,
 				}),
-				Location: "/",
+				Location: next,
 			},
 		};
 	} catch (err) {
